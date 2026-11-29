@@ -41,6 +41,7 @@ import {
 } from "@/lib/onboarding";
 import { downloadWeeklyReportPdf } from "@/lib/weekly-report";
 import { refreshSalesFromCloud } from "@/lib/cloud-sync";
+import { isCoachOperator } from "@/lib/merchant-coach";
 import { paylinkOpenCount } from "@/lib/paylink-opens";
 import { localStore } from "@/lib/db";
 import { readLocalProducts } from "@/lib/local-products";
@@ -581,6 +582,11 @@ export default function DashboardPage() {
             <Link href="/help" className="rounded-lg bg-gray-50 px-3 py-2 text-xs hover:bg-gray-100">
               {t("onboarding.helpCenter")}
             </Link>
+            {isCoachOperator(user?.email) ? (
+              <Link href="/coach" className="rounded-lg bg-[#075E54]/10 px-3 py-2 text-xs font-medium text-[#075E54] hover:bg-[#075E54]/15">
+                Accompagnement WhatsApp
+              </Link>
+            ) : null}
             {isActivated ? (
             <Link
               href={BILLING_MANAGE_HREF}
