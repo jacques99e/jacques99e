@@ -43,6 +43,8 @@ import { downloadWeeklyReportPdf } from "@/lib/weekly-report";
 import { refreshSalesFromCloud } from "@/lib/cloud-sync";
 import { paylinkOpenCount } from "@/lib/paylink-opens";
 import { localStore } from "@/lib/db";
+import { readLocalProducts } from "@/lib/local-products";
+import { getProducts } from "@/lib/products";
 import { readLocalSales } from "@/lib/local-sales";
 
 interface LocalProduct {
@@ -106,6 +108,7 @@ export default function DashboardPage() {
   const [payPending, setPayPending] = useState(0);
   const [payOpens, setPayOpens] = useState(0);
   const [linkShared, setLinkShared] = useState(false);
+  const [linkPaid, setLinkPaid] = useState(0);
   const greeting = storeName || t("dashboard.myStore");
   const [businessVertical, setBusinessVerticalState] = useState<BusinessVertical>(() =>
     getBusinessVertical()
@@ -184,9 +187,7 @@ export default function DashboardPage() {
           if (!cancelled && !pendingPay.error && !paidPay.error) {
             setPayPending(pendingPay.count ?? 0);
             const paid = paidPay.count ?? 0;
-            if (paid > 0) {
-              setSalesCount((current) => Math.max(current, paid));
-            }
+            setLinkPaid(paid);
           }
         } catch {
           // Le tableau de bord reste utilisable sans le détail des paiements.
@@ -195,6 +196,12 @@ export default function DashboardPage() {
         localStorage.setItem("store_slug", data.slug || "");
         localStorage.setItem("store_setup_complete", "true");
         localStore.save(data);
+        try {
+          const catalog = await getProducts(data.id);
+          if (!cancelled) setProductsCount(catalog.length);
+        } catch {
+          if (!cancelled) setProductsCount(readLocalProducts().length);
+        }
       } catch {
         if (cancelled) return;
         const localName = localStorage.getItem("store_name");
@@ -206,11 +213,10 @@ export default function DashboardPage() {
     };
     void initStore();
 
-    const productsRaw = localStorage.getItem("wazo_products");
-    const products = productsRaw ? (JSON.parse(productsRaw) as LocalProduct[]) : [];
+    const products = readLocalProducts();
     const storeId = localStore.get()?.id;
     const sales = readLocalSales(storeId || undefined) as LocalSale[];
-    setProductsCount(products.length);
+    setProductsCount((current) => Math.max(current, products.length));
     setSalesCount(sales.length);
     const clientsRaw = localStorage.getItem(
       storeId ? `wazo_clients_${storeId}` : "wazo_clients"
@@ -342,7 +348,7 @@ export default function DashboardPage() {
   };
 
   const doneCount = onboarding.done;
-  const isActivated = productsCount >= 1 && salesCount >= 1;
+  const isActivated = productsCount >= 1 && linkPaid >= 1;
   const proUpsellHref =
     isActivated && billing && billingNeedsAttention ? billingPayHref("pro") : null;
 
@@ -353,7 +359,7 @@ export default function DashboardPage() {
         {hasCommerce ? (
           <NextStepCard
             productsCount={productsCount}
-            salesCount={salesCount}
+            salesCount={linkPaid}
             storeSlug={cachedStore?.slug}
             proUpsellHref={proUpsellHref}
             payPending={payPending}
