@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const maxDuration = 60;
 import { checkStoreAccess, requireAuthContext } from "@/lib/api-auth";
-import { addDays, type BillingPlanId } from "@/lib/billing";
+import { type BillingPlanId } from "@/lib/billing";
 import { paydunyaCheckoutUrl, paydunyaProviderMessage } from "@/lib/paydunya-checkout";
 import {
   getPaymentMode,
@@ -101,76 +101,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const activateSubscription = async () => {
-      const periodEnd = addDays(new Date().toISOString().slice(0, 10), 30);
-      await billingDb.from("billing_subscriptions").upsert(
-        {
-          store_id: resolvedStoreId,
-          plan,
-          status: "active",
-          trial_start: new Date().toISOString().slice(0, 10),
-          trial_days: 14,
-          current_period_end: periodEnd,
-          last_payment_at: now,
-          provider,
-          updated_at: now,
-        },
-        { onConflict: "store_id" }
-      );
+    // Simulated payments must never create a pending or active entitlement.
+    // Real activation is only permitted by a provider-verified callback.
+    if (mode === "simulate" || !apiKey) {
       await billingDb
         .from("billing_payments")
-        .update({ status: "succeeded", updated_at: new Date().toISOString() })
+        .update({ status: "failed", updated_at: new Date().toISOString() })
         .eq("provider_tx_id", transactionId);
-      return periodEnd;
-    };
-
-    const isProd =
-      process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
-
-    // Simulation interne (sans appel PayDunya) — jamais en production.
-    if (mode === "simulate" || !apiKey) {
-      if (isProd) {
-        return NextResponse.json(
-          {
-            success: false,
-            error:
-              "Paiement Mobile Money non configuré. Impossible d'activer PRO sans paiement réel.",
-          },
-          { status: 503 }
-        );
-      }
-      const periodEnd = await activateSubscription();
-      return NextResponse.json({
-        success: true,
-        transaction_id: transactionId,
-        provider,
-        method,
-        plan,
-        amount,
-        phone: phone || null,
-        user_id: auth.userId,
-        store_id: resolvedStoreId,
-        status: "succeeded",
-        period_end: periodEnd,
-        payment_environment: mode === "simulate" ? "simulate" : "simulate_no_key",
-        message: "Paiement simule avec succes",
-      });
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Paiement Mobile Money non configure. Aucun abonnement ne peut etre active sans confirmation du fournisseur.",
+        },
+        { status: 503 }
+      );
     }
 
     if (provider === "paydunya") {
       const keyError = validatePaydunyaKeys();
       if (keyError) {
-        if (mode === "test" && process.env.PAYMENT_ALLOW_SIMULATE_FALLBACK === "true") {
-          const periodEnd = await activateSubscription();
-          return NextResponse.json({
-            success: true,
-            transaction_id: transactionId,
-            status: "succeeded",
-            payment_environment: "simulate_fallback",
-            period_end: periodEnd,
-            warning: `${keyError} Abonnement active en mode secours.`,
-          });
-        }
         return NextResponse.json({ success: false, error: keyError }, { status: 400 });
       }
       if (!hasPaydunyaCredentials()) {
@@ -190,6 +140,8 @@ export async function POST(request: NextRequest) {
         ""
       );
       const callbackSecret = process.env.PAYMENT_CALLBACK_SECRET?.trim() ?? "";
+      const isProd =
+        process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
       if (isProd && !callbackSecret) {
         return NextResponse.json(
           {
@@ -236,17 +188,6 @@ export async function POST(request: NextRequest) {
           paydunyaErr instanceof Error && paydunyaErr.name === "AbortError"
             ? "PayDunya ne repond pas (delai depasse)."
             : "Impossible de joindre PayDunya.";
-        if (mode === "test" && process.env.PAYMENT_ALLOW_SIMULATE_FALLBACK === "true") {
-          const periodEnd = await activateSubscription();
-          return NextResponse.json({
-            success: true,
-            transaction_id: transactionId,
-            status: "succeeded",
-            payment_environment: "simulate_fallback",
-            period_end: periodEnd,
-            warning: `${paydunyaMsg} Abonnement active en mode secours (test).`,
-          });
-        }
         return NextResponse.json({ success: false, error: paydunyaMsg }, { status: 502 });
       } finally {
         clearTimeout(paydunyaTimeout);
@@ -261,17 +202,6 @@ export async function POST(request: NextRequest) {
         const hint = providerDown
           ? "L'API PayDunya ne repond pas correctement (panne cote fournisseur). Reessayez plus tard ou contactez le support PayDunya."
           : "Reponse PayDunya illisible (pas du JSON).";
-        if (mode === "test" && process.env.PAYMENT_ALLOW_SIMULATE_FALLBACK === "true") {
-          const periodEnd = await activateSubscription();
-          return NextResponse.json({
-            success: true,
-            transaction_id: transactionId,
-            status: "succeeded",
-            payment_environment: "simulate_fallback",
-            period_end: periodEnd,
-            warning: `${hint} Abonnement active en mode secours (test).`,
-          });
-        }
         return NextResponse.json({ success: false, error: hint }, { status: 502 });
       }
       await billingDb
@@ -289,18 +219,6 @@ export async function POST(request: NextRequest) {
           data.response_text,
           paydunyaProviderMessage(data.description, "PayDunya a refuse la creation de la facture.")
         );
-
-        if (mode === "test" && process.env.PAYMENT_ALLOW_SIMULATE_FALLBACK === "true") {
-          const periodEnd = await activateSubscription();
-          return NextResponse.json({
-            success: true,
-            transaction_id: transactionId,
-            status: "succeeded",
-            payment_environment: "simulate_fallback",
-            period_end: periodEnd,
-            warning: `PayDunya test indisponible (${providerMessage}). Abonnement active en mode secours.`,
-          });
-        }
 
         return NextResponse.json(
           {

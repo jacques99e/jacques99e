@@ -9,7 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useI18n } from "@/contexts/I18nContext";
 import { ModuleCard } from "@/components/ModuleCard";
 import { localModules, localStore } from "@/lib/db";
-import { ALL_MODULE_IDS, normalizeModuleIds } from "@/lib/modules/config";
+import { ALL_MODULE_IDS, getModuleConfig, normalizeModuleIds } from "@/lib/modules/config";
 import {
   applyPendingModule,
   billingCheckoutPath,
@@ -41,7 +41,8 @@ export default function SetupPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [offlineInfo, setOfflineInfo] = useState("");
-  const [selectedModules, setSelectedModules] = useState<ModuleId[]>(() => localModules.get());
+  const [selectedModules, setSelectedModules] = useState<ModuleId[]>(["commerce"]);
+  const [showOtherActivities, setShowOtherActivities] = useState(false);
   const pendingModuleApplied = useRef(false);
 
   useEffect(() => {
@@ -53,8 +54,12 @@ export default function SetupPage() {
   }, []);
 
   const toggleModule = (id: ModuleId) => {
+    if (id === "commerce") return;
     setSelectedModules((prev) => {
-      const next = prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id];
+      const withoutCommerce = prev.filter((m) => m !== "commerce");
+      const next = withoutCommerce.includes(id)
+        ? withoutCommerce.filter((m) => m !== id)
+        : [...withoutCommerce, id];
       return next.length ? next : ["commerce"];
     });
   };
@@ -95,9 +100,12 @@ export default function SetupPage() {
           .maybeSingle();
         if (!cancelled && profile?.active_modules && !pendingModuleApplied.current) {
           const mods = normalizeModuleIds(profile.active_modules as string[]);
-          localModules.save(mods);
-          setSelectedModules(mods);
-          setBusinessVertical(mods[0]);
+          if (mods.length === 1) {
+            localModules.save(mods);
+            setSelectedModules(mods);
+            setBusinessVertical(mods[0]);
+            if (mods[0] !== "commerce") setShowOtherActivities(true);
+          }
         }
         if (!cancelled && !name && profile?.full_name) {
           setName(profile.full_name);
@@ -248,7 +256,6 @@ export default function SetupPage() {
             slug: finalSlug,
             phone,
             modules,
-            plan: readPendingPlan() || String((user.user_metadata as Record<string, string> | undefined)?.pending_plan || ""),
           }),
         });
         const createData = (await createRes.json()) as {
@@ -305,14 +312,10 @@ export default function SetupPage() {
         }).catch(() => undefined);
       }
 
-      const pendingPlan = readPendingPlan();
-      const wantsPay = readPendingPlanPay();
-      if (wantsPay && pendingPlan && isPaidVitrinePlan(pendingPlan)) {
-        router.push(billingCheckoutPath(pendingPlan));
-      } else if (modules.includes("commerce")) {
+      if (modules.includes("commerce")) {
         router.push("/products/add");
       } else {
-        router.push("/dashboard");
+        router.push(getModuleConfig(modules[0]).addPath || "/dashboard");
       }
     } catch (e) {
       const message = mapErrorToUserMessage(e, t("common.error"));
@@ -375,23 +378,36 @@ export default function SetupPage() {
               Pour les commandes clients et notre accompagnement.
             </p>
           </div>
-          <div className="space-y-2">
-            <Label>{t("modules.title")}</Label>
-            <p className="text-xs text-gray-500">
-              Seules les fonctionnalités choisies apparaîtront sur votre tableau de bord.
+          {selectedModules.includes("commerce") ? (
+          <div className="rounded-xl bg-[#075E54]/5 px-3 py-3 text-sm text-gray-700">
+            <p className="font-semibold text-[#075E54]">Première action : un produit à vendre</p>
+            <p className="mt-1 text-xs text-gray-600">
+              Juste après, vous ajoutez la photo et le prix, puis vous envoyez le lien Mobile Money.
             </p>
-            {ALL_MODULE_IDS.map((id) => (
-              <ModuleCard
-                key={id}
-                moduleId={id}
-                enabled={selectedModules.includes(id)}
-                onToggle={toggleModule}
-              />
-            ))}
           </div>
-          <div>
-            <Label>{t("setup.slug")}</Label>
-            <p className="mb-1 text-xs text-gray-500">
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setShowOtherActivities((open) => !open)}
+            className="text-left text-xs font-semibold text-gray-500 underline"
+          >
+            {showOtherActivities ? "Masquer les autres activités" : "Je ne vends pas : autre activité"}
+          </button>
+          {showOtherActivities ? (
+            <div className="space-y-2">
+              {ALL_MODULE_IDS.filter((id) => id !== "commerce").map((id) => (
+                <ModuleCard
+                  key={id}
+                  moduleId={id}
+                  enabled={selectedModules.includes(id)}
+                  onToggle={toggleModule}
+                />
+              ))}
+            </div>
+          ) : null}
+          <details className="text-xs text-gray-500">
+            <summary className="cursor-pointer font-medium">{t("setup.slug")}</summary>
+            <p className="mb-1 mt-2">
               {t("setup.slugHint")}
               {slug}
             </p>
@@ -401,7 +417,7 @@ export default function SetupPage() {
               required
               className="mt-1"
             />
-          </div>
+          </details>
           {error && <p className="text-sm text-red-600">{error}</p>}
           <Button type="submit" className="h-14 w-full text-lg font-bold" disabled={submitting}>
             {submitting ? t("common.loading") : "Commencer ✅"}

@@ -4,8 +4,6 @@ import { Suspense, useEffect, useState } from "react";
 import { BottomNav } from "@/components/BottomNav";
 import { ModuleRouteGuard } from "@/components/ModuleRouteGuard";
 import { DailyAlertsBanner } from "@/components/DailyAlertsBanner";
-import { Day0Mission } from "@/components/Day0Mission";
-import { GuidedOnboarding } from "@/components/GuidedOnboarding";
 import { PushAlertsRunner } from "@/components/PushAlertsRunner";
 import { StoreSwitcher } from "@/components/StoreSwitcher";
 import { OfflineBanner } from "@/components/OfflineBanner";
@@ -105,8 +103,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <PushAlertsRunner />
           <StoreSwitcher />
           <DailyAlertsBanner />
-          <Day0Mission />
-          <GuidedOnboarding />
         </>
       ) : null}
       <ModuleRouteGuard>{children}</ModuleRouteGuard>

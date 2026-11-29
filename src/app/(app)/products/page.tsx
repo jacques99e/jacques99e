@@ -25,6 +25,7 @@ import { ProductLandingButton } from "@/components/ProductLandingButton";
 import { ShareFacebookButton } from "@/components/ShareFacebookButton";
 import { buildWhatsAppCatalog } from "@/lib/commerce-catalog";
 import { markDay0ShareDone } from "@/lib/day0-mission";
+import { notePaylinkShared } from "@/lib/note-paylink-shared";
 import {
   boutiquePayUrl,
   boutiquePublicUrl,
@@ -95,6 +96,10 @@ export default function ProductsPage() {
       })
     : "";
 
+  const rememberPaylinkShared = () => {
+    notePaylinkShared(localStore.get()?.id);
+  };
+
   const openCatalogWhatsApp = () => {
     const store = localStore.get();
     const catalogUrl = boutiquePublicUrl(store?.slug) ?? undefined;
@@ -112,6 +117,7 @@ export default function ProductsPage() {
     if (!payUrl || !payShareText) return;
     markDay0ShareDone();
     setTaskDone("paylink", true);
+    rememberPaylinkShared();
     openWhatsAppShare(payShareText);
     setShowShareSheet(false);
   };
@@ -123,6 +129,7 @@ export default function ProductsPage() {
       setCopiedPayLink(true);
       markDay0ShareDone();
       setTaskDone("paylink", true);
+      rememberPaylinkShared();
       window.setTimeout(() => setCopiedPayLink(false), 2000);
     } catch {
       setCopiedPayLink(false);
@@ -255,6 +262,60 @@ export default function ProductsPage() {
       setSyncing(false);
     }
   };
+
+  if (isFirstProduct && showShareSheet) {
+    return (
+      <>
+        <AppHeader title="Envoyer le lien" />
+        <main className="app-page mx-auto max-w-lg space-y-4 pb-24">
+          <section className="rounded-3xl border border-[#25D366]/40 bg-[#25D366]/10 p-5 shadow-sm">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#128C7E]">
+              Dernière étape
+            </p>
+            <h2 className="mt-1 text-xl font-extrabold text-gray-900">
+              {shareProductName ? `Envoyez « ${shareProductName} »` : "Envoyez le lien de paiement"}
+            </h2>
+            <p className="mt-2 text-sm text-gray-600">
+              Le client ouvre WhatsApp, paie, et vous voyez la vente. Rien d’autre à remplir.
+            </p>
+            {payUrl ? (
+              <p className="mt-3 break-all rounded-xl bg-white px-3 py-2 text-xs text-gray-700">{payUrl}</p>
+            ) : (
+              <p className="mt-3 text-xs text-gray-500">Préparation du lien…</p>
+            )}
+            <Button
+              type="button"
+              className="mt-4 h-14 w-full bg-[#25D366] text-base font-bold text-white hover:bg-[#1da851]"
+              onClick={openPayLinkWhatsApp}
+              disabled={!payUrl}
+            >
+              Envoyer sur WhatsApp
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-2 w-full"
+              onClick={() => void copyPayLink()}
+              disabled={!payUrl}
+            >
+              <Copy className="h-4 w-4" />
+              {copiedPayLink ? "Lien copié" : "Copier le lien"}
+            </Button>
+            <button
+              type="button"
+              className="mt-4 w-full text-center text-xs text-gray-500 underline"
+              onClick={() => {
+                setShowShareSheet(false);
+                router.replace("/dashboard");
+              }}
+            >
+              Je l’envoie demain
+            </button>
+          </section>
+        </main>
+      </>
+    );
+  }
 
   return (
     <>

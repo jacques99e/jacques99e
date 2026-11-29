@@ -101,7 +101,26 @@ async function main() {
   console.log(`Profils                : ${profiles}`);
   console.log(`Boutiques              : ${stores}`);
   console.log(`Produits               : ${products}`);
+  const { data: productRows } = await admin.from("products").select("store_id").limit(1000);
+  const storesWithProduct = new Set((productRows || []).map((row) => row.store_id)).size;
+  const { count: linksSent } = await admin
+    .from("store_notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("dedup_key", "paylink_shared");
+  const { count: linksOpened } = await admin
+    .from("store_notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("dedup_key", "paylink_opens");
+  const { count: paidLinks } = await admin
+    .from("sale_payments")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "succeeded");
+
   console.log(`Ventes                 : ${sales}`);
+  console.log(`Boutiques avec produit : ${storesWithProduct}`);
+  console.log(`Liens envoyés          : ${linksSent ?? 0}`);
+  console.log(`Liens ouverts          : ${linksOpened ?? 0}`);
+  console.log(`Paiements reçus        : ${paidLinks ?? 0}`);
   console.log(`\nNouvelles boutiques (7j): ${realStores.length}`);
   for (const s of realStores) {
     console.log(`  · ${s.name} (${s.slug}) — ${s.created_at?.slice(0, 10)}`);

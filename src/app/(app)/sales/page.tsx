@@ -11,7 +11,9 @@ import { Input } from "@/components/ui/input";
 import { refreshSalesFromCloud, syncStoreToCloud } from "@/lib/cloud-sync";
 import { appendLocalSale } from "@/lib/local-sales";
 import { activePromotions, applyDiscount, discountForProduct } from "@/lib/commerce-promotions";
+import { boutiquePayUrl } from "@/lib/bring-clients";
 import { localStore } from "@/lib/db";
+import { notePaylinkShared } from "@/lib/note-paylink-shared";
 import { paydunyaCheckoutUrl } from "@/lib/paydunya-checkout";
 import { formatCurrency } from "@/lib/utils";
 import { getProducts, saveProduct } from "@/lib/products";
@@ -42,13 +44,24 @@ interface LocalSale {
   payment_status?: string;
 }
 
-function buildWhatsappReceipt(items: LocalSale["items"], saleTotal: number) {
+function buildWhatsappReceipt(
+  items: LocalSale["items"],
+  saleTotal: number,
+  paymentLabel: string
+) {
+  const store = localStore.get();
+  const payUrl = boutiquePayUrl(store?.slug, items[0]?.product_id);
   const receiptText = [
-    "Reçu Wazo Digital",
+    `Reçu — ${store?.name || "Wazo"}`,
     ...items.map((i) => `- ${i.name} x${i.quantity} = ${formatCurrency(i.line_total)}`),
     `TOTAL: ${formatCurrency(saleTotal)}`,
-    "Paiement: Mobile Money",
-  ].join("\n");
+    `Payé : ${paymentLabel}`,
+    payUrl ? "" : null,
+    payUrl ? "Pour recommander, le client paie ici :" : null,
+    payUrl,
+  ]
+    .filter((line) => line !== null)
+    .join("\n");
   return `https://wa.me/?text=${encodeURIComponent(receiptText)}`;
 }
 
@@ -135,7 +148,7 @@ function SalesPageInner() {
             }
             setConfirmation({
               total: saleTotal,
-              whatsappLink: buildWhatsappReceipt(items, saleTotal),
+              whatsappLink: buildWhatsappReceipt(items, saleTotal, "Mobile Money"),
               paymentMethod: "momo",
             });
             setCart([]);
@@ -260,15 +273,13 @@ function SalesPageInner() {
     const storeId = sale.store_id || "local-store";
     appendLocalSale(storeId, { ...sale, store_id: storeId });
 
-    const receiptText = [
-      "Reçu Wazo Digital",
-      ...sale.items.map((i) => `- ${i.name} x${i.quantity} = ${formatCurrency(i.line_total)}`),
-      `TOTAL: ${formatCurrency(sale.total)}`,
-      sale.payment_method === "momo" ? "Paiement: Mobile Money" : null,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    const whatsappLink = `https://wa.me/?text=${encodeURIComponent(receiptText)}`;
+    const paymentLabel =
+      sale.payment_method === "momo"
+        ? "Mobile Money"
+        : sale.payment_method === "card"
+          ? "Carte"
+          : "Espèces";
+    const whatsappLink = buildWhatsappReceipt(sale.items, sale.total, paymentLabel);
 
     setConfirmation({
       total: sale.total,
@@ -495,12 +506,20 @@ function SalesPageInner() {
             ) : (
               <p className="text-xs text-green-700">Synchronisée avec le cloud.</p>
             )}
-            <Button asChild className="w-full" variant="outline">
-              <a href={confirmation.whatsappLink} target="_blank" rel="noreferrer">
-                Partager le reçu via WhatsApp
+            <Button asChild className="h-12 w-full bg-[#25D366] text-white hover:bg-[#1da851]">
+              <a
+                href={confirmation.whatsappLink}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => notePaylinkShared(localStore.get()?.id)}
+              >
+                Envoyer le reçu au client
               </a>
             </Button>
-            <Button variant="orange" className="w-full" onClick={startNewSale}>
+            <p className="text-center text-[11px] text-gray-500">
+              Le message contient le reçu et le lien pour recommander.
+            </p>
+            <Button variant="outline" className="w-full" onClick={startNewSale}>
               Nouvelle vente
             </Button>
           </section>

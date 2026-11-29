@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Crown, Package, Share2, Sparkles, Users } from "lucide-react";
-import { isDay0ShareDone } from "@/lib/day0-mission";
+import { getPaymentLinkReturnNudge, isDay0ShareDone } from "@/lib/day0-mission";
 import { isBringClientsComplete } from "@/lib/bring-clients";
 import { isSafeStoreSlug } from "@/lib/utils";
 import { localStore } from "@/lib/db";
@@ -19,7 +19,9 @@ function resolveNextStep(
   productsCount: number,
   salesCount: number,
   storeSlug?: string,
-  proUpsellHref?: string | null
+  proUpsellHref?: string | null,
+  payPending = 0,
+  payOpens = 0
 ): NextStep {
   if (productsCount < 1) {
     return {
@@ -29,6 +31,32 @@ function resolveNextStep(
       href: "/products/add",
       cta: "Ajouter un produit",
       Icon: Package,
+    };
+  }
+  if (salesCount < 1 && payOpens > 0 && payPending < 1) {
+    return {
+      id: "sale",
+      title:
+        payOpens === 1
+          ? "Votre lien a été ouvert"
+          : `Votre lien a été ouvert ${payOpens} fois`,
+      hint: "Personne n’a payé. Renvoyez-le à un client qui peut payer maintenant.",
+      href: "/products?share=1&first=1",
+      cta: "Renvoyer le lien",
+      Icon: Share2,
+    };
+  }
+  if (salesCount < 1 && payPending > 0) {
+    return {
+      id: "sale",
+      title:
+        payPending === 1
+          ? "Un client a commencé à payer"
+          : `${payPending} clients ont commencé à payer`,
+      hint: "Le paiement n’est pas fini. Renvoyez le même lien : ils n’ont plus qu’à valider.",
+      href: "/products?share=1&first=1",
+      cta: "Renvoyer le lien",
+      Icon: Share2,
     };
   }
   if (!isDay0ShareDone() && salesCount < 1) {
@@ -42,12 +70,22 @@ function resolveNextStep(
     };
   }
   if (salesCount < 1) {
+    if (getPaymentLinkReturnNudge(salesCount) === "wait") {
+      return {
+        id: "sale",
+        title: "C’est envoyé — revenez demain",
+        hint: "Si personne n’a payé d’ici demain, renvoyez le même lien. Vous n’avez rien d’autre à faire aujourd’hui.",
+        href: "/products?share=1&first=1",
+        cta: "Revoir le lien",
+        Icon: Share2,
+      };
+    }
     return {
       id: "sale",
-      title: "Étape 3 — Renvoyez le lien à 3 clients",
-      hint: "Le client paie tout seul. Vous n’ouvrez pas la caisse.",
+      title: "Personne n’a encore payé",
+      hint: "Renvoyez le lien Mobile Money à 3 clients. Le paiement se fait sans ouvrir la caisse.",
       href: "/products?share=1&first=1",
-      cta: "Renvoyer le lien MoMo",
+      cta: "Renvoyer le lien",
       Icon: Share2,
     };
   }
@@ -87,6 +125,9 @@ interface NextStepCardProps {
   salesCount: number;
   storeSlug?: string;
   proUpsellHref?: string | null;
+  payPending?: number;
+  payOpens?: number;
+  linkShared?: boolean;
   className?: string;
 }
 
@@ -95,13 +136,30 @@ export function NextStepCard({
   salesCount,
   storeSlug,
   proUpsellHref = null,
+  payPending = 0,
+  payOpens = 0,
+  linkShared = false,
   className = "",
 }: NextStepCardProps) {
-  const step = resolveNextStep(productsCount, salesCount, storeSlug, proUpsellHref);
+  const step = resolveNextStep(
+    productsCount,
+    salesCount,
+    storeSlug,
+    proUpsellHref,
+    payPending,
+    payOpens
+  );
   const Icon = step.Icon;
   const activated = step.id === "grow" || step.id === "pro" || step.id === "clients";
-  const progress = Math.min(3, (productsCount >= 1 ? 1 : 0) + (isDay0ShareDone() || salesCount >= 1 ? 1 : 0) + (salesCount >= 1 ? 1 : 0));
-
+  const shared = linkShared || isDay0ShareDone() || payOpens > 0 || salesCount >= 1;
+  const opened = payOpens > 0 || payPending > 0 || salesCount >= 1;
+  const paid = salesCount >= 1;
+  const milestones = [
+    { label: "Produit", done: productsCount >= 1 },
+    { label: "Envoyé", done: shared },
+    { label: "Ouvert", done: opened },
+    { label: "Payé", done: paid },
+  ];
   return (
     <section
       className={`rounded-3xl border p-5 shadow-sm ${
@@ -110,31 +168,32 @@ export function NextStepCard({
           : "border-[#FF6F00]/25 bg-gradient-to-br from-white to-[#FFF5EB]"
       } ${className}`}
     >
-      {!activated ? (
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#FF6F00]">
-            Prochaine action
-          </p>
-          <p className="text-[11px] font-semibold text-gray-500">{progress}/3</p>
-        </div>
-      ) : (
-        <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-wazo-green">
-          {step.id === "pro" ? "Monétisation" : step.id === "clients" ? "Clients" : "Aujourd'hui"}
-        </p>
-      )}
-
-      {!activated ? (
-        <div className="mb-4 flex gap-1.5">
-          {[1, 2, 3].map((n) => (
-            <span
-              key={n}
-              className={`h-1.5 flex-1 rounded-full ${
-                n <= progress ? "bg-[#FF6F00]" : "bg-gray-200"
-              }`}
-            />
+      {!paid ? (
+        <ol className="mb-4 grid grid-cols-4 gap-1">
+          {milestones.map((item) => (
+            <li key={item.label} className="text-center">
+              <span
+                className={`mb-1 block h-1.5 w-full rounded-full ${
+                  item.done ? "bg-[#075E54]" : "bg-gray-200"
+                }`}
+              />
+              <span className={`text-[10px] font-semibold ${item.done ? "text-[#075E54]" : "text-gray-400"}`}>
+                {item.label}
+              </span>
+            </li>
           ))}
-        </div>
+        </ol>
       ) : null}
+
+      <p className={`mb-3 text-[11px] font-bold uppercase tracking-wider ${activated ? "text-wazo-green" : "text-[#FF6F00]"}`}>
+        {activated
+          ? step.id === "pro"
+            ? "Monétisation"
+            : step.id === "clients"
+              ? "Clients"
+              : "Aujourd'hui"
+          : "Prochaine action"}
+      </p>
 
       <div className="flex items-start gap-3">
         <span

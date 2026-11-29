@@ -30,7 +30,8 @@ function RegisterForm() {
   const [shopName, setShopName] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [language, setLanguage] = useState<Language>("fr");
-  const [selectedModules, setSelectedModules] = useState<ModuleId[]>(() => localModules.get());
+  const [selectedModules, setSelectedModules] = useState<ModuleId[]>(["commerce"]);
+  const [showOtherActivities, setShowOtherActivities] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -38,7 +39,9 @@ function RegisterForm() {
     const fromUrl = searchParams.get("module");
     if (!fromUrl) return;
     savePendingModule(fromUrl);
-    setSelectedModules(normalizeModuleIds([fromUrl]));
+    const mods = normalizeModuleIds([fromUrl]);
+    setSelectedModules(mods);
+    if (mods[0] && mods[0] !== "commerce") setShowOtherActivities(true);
   }, [searchParams]);
 
   useEffect(() => {
@@ -51,8 +54,12 @@ function RegisterForm() {
   }, [user]);
 
   const toggleModule = (id: ModuleId) => {
+    if (id === "commerce") return;
     setSelectedModules((prev) => {
-      const next = prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id];
+      const withoutCommerce = prev.filter((m) => m !== "commerce");
+      const next = withoutCommerce.includes(id)
+        ? withoutCommerce.filter((m) => m !== id)
+        : [...withoutCommerce, id];
       return next.length ? next : ["commerce"];
     });
   };
@@ -137,17 +144,28 @@ function RegisterForm() {
               Pour l&apos;accompagnement et les commandes sur votre vitrine.
             </p>
           </div>
-          <div className="space-y-2">
-            <Label>{t("modules.title")}</Label>
-            {ALL_MODULE_IDS.map((id) => (
-              <ModuleCard
-                key={id}
-                moduleId={id}
-                enabled={selectedModules.includes(id)}
-                onToggle={toggleModule}
-              />
-            ))}
-          </div>
+          <p className="rounded-xl bg-[#075E54]/5 px-3 py-3 text-xs text-gray-600">
+            Ensuite : un produit, puis le lien Mobile Money à envoyer sur WhatsApp.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowOtherActivities((open) => !open)}
+            className="text-left text-xs font-semibold text-gray-500 underline"
+          >
+            {showOtherActivities ? "Masquer les autres activités" : "Je ne vends pas : autre activité"}
+          </button>
+          {showOtherActivities ? (
+            <div className="space-y-2">
+              {ALL_MODULE_IDS.filter((id) => id !== "commerce").map((id) => (
+                <ModuleCard
+                  key={id}
+                  moduleId={id}
+                  enabled={selectedModules.includes(id)}
+                  onToggle={toggleModule}
+                />
+              ))}
+            </div>
+          ) : null}
           <div>
             <Label>{t("auth.language")}</Label>
             <select

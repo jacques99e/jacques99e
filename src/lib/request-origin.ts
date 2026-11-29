@@ -35,6 +35,12 @@ export function allowPublicApi(pathname: string, method: string): { scope: strin
   if (pathname.startsWith("/api/boutique/pay/status") && m === "GET") {
     return { scope: "boutique-pay-status", max: 40, windowMs: 60 * 1000 };
   }
+  if (pathname === "/api/boutique/pay/opened" && m === "POST") {
+    return { scope: "paylink-open", max: 40, windowMs: 60 * 60 * 1000 };
+  }
+  if (pathname === "/api/boutique/pay/shared" && m === "POST") {
+    return { scope: "paylink-shared", max: 30, windowMs: 60 * 60 * 1000 };
+  }
   if (pathname.startsWith("/api/boutique/pay") && m === "POST") {
     return { scope: "boutique-pay", max: 8, windowMs: 60 * 60 * 1000 };
   }

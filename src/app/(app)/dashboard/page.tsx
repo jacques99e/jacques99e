@@ -8,7 +8,6 @@ import { getOrderedActiveModules, MODULES } from "@/lib/modules/config";
 import { useI18n } from "@/contexts/I18nContext";
 import { useModuleLabelFn } from "@/hooks/useModuleLabel";
 import { AppHeader } from "@/components/AppHeader";
-import { WelcomeNewUserBanner } from "@/components/WelcomeNewUserBanner";
 import { DashboardHero } from "@/components/DashboardHero";
 import { EngagementHub } from "@/components/EngagementHub";
 import { ModuleQuickActions } from "@/components/ModuleQuickActions";
@@ -42,6 +41,7 @@ import {
 } from "@/lib/onboarding";
 import { downloadWeeklyReportPdf } from "@/lib/weekly-report";
 import { refreshSalesFromCloud } from "@/lib/cloud-sync";
+import { paylinkOpenCount } from "@/lib/paylink-opens";
 import { localStore } from "@/lib/db";
 import { readLocalSales } from "@/lib/local-sales";
 
@@ -103,6 +103,9 @@ export default function DashboardPage() {
   const [popularProducts, setPopularProducts] = useState<Array<{ name: string; sold: number }>>([]);
   const [productsCount, setProductsCount] = useState(0);
   const [salesCount, setSalesCount] = useState(0);
+  const [payPending, setPayPending] = useState(0);
+  const [payOpens, setPayOpens] = useState(0);
+  const [linkShared, setLinkShared] = useState(false);
   const greeting = storeName || t("dashboard.myStore");
   const [businessVertical, setBusinessVerticalState] = useState<BusinessVertical>(() =>
     getBusinessVertical()
@@ -154,6 +157,40 @@ export default function DashboardPage() {
           return;
         }
         setStoreName(data.name || t("dashboard.defaultStore"));
+        try {
+          const [pendingPay, paidPay] = await Promise.all([
+            supabase
+              .from("sale_payments")
+              .select("id", { count: "exact", head: true })
+              .eq("store_id", data.id)
+              .eq("status", "pending"),
+            supabase
+              .from("sale_payments")
+              .select("id", { count: "exact", head: true })
+              .eq("store_id", data.id)
+              .eq("status", "succeeded"),
+          ]);
+          const opens = await supabase
+            .from("store_notifications")
+            .select("dedup_key, body")
+            .eq("store_id", data.id)
+            .in("dedup_key", ["paylink_opens", "paylink_shared"]);
+          if (!cancelled && !opens.error) {
+            const rows = opens.data || [];
+            const openRow = rows.find((row) => row.dedup_key === "paylink_opens");
+            setPayOpens(paylinkOpenCount(openRow?.body));
+            setLinkShared(rows.some((row) => row.dedup_key === "paylink_shared"));
+          }
+          if (!cancelled && !pendingPay.error && !paidPay.error) {
+            setPayPending(pendingPay.count ?? 0);
+            const paid = paidPay.count ?? 0;
+            if (paid > 0) {
+              setSalesCount((current) => Math.max(current, paid));
+            }
+          }
+        } catch {
+          // Le tableau de bord reste utilisable sans le détail des paiements.
+        }
         localStorage.setItem("store_name", data.name || "");
         localStorage.setItem("store_slug", data.slug || "");
         localStorage.setItem("store_setup_complete", "true");
@@ -319,6 +356,9 @@ export default function DashboardPage() {
             salesCount={salesCount}
             storeSlug={cachedStore?.slug}
             proUpsellHref={proUpsellHref}
+            payPending={payPending}
+            payOpens={payOpens}
+            linkShared={linkShared}
           />
         ) : null}
 
@@ -340,7 +380,6 @@ export default function DashboardPage() {
           />
         )}
 
-        <WelcomeNewUserBanner storeName={storeName} salesCount={salesCount} />
         {offlineInfo ? (
           <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-700">{offlineInfo}</p>
         ) : null}
@@ -386,7 +425,7 @@ export default function DashboardPage() {
             </div>
           </section>
         ) : null}
-        {showTrialInfo ? (
+        {isActivated && showTrialInfo ? (
           <section className="rounded-2xl bg-amber-50 p-3 text-xs text-amber-800 shadow-sm">
             <p className="font-semibold">
               {t("dashboard.billing.label")}: {vitrinePlanByBillingId(billing!.plan).title}
@@ -400,7 +439,7 @@ export default function DashboardPage() {
             </Link>
           </section>
         ) : null}
-        {billing && billingNeedsAttention ? (
+        {isActivated && billing && billingNeedsAttention ? (
           <section
             className={`rounded-2xl p-3 text-xs shadow-sm ${
               billingStatus === "expired"
@@ -452,7 +491,7 @@ export default function DashboardPage() {
         {hasCommerce ? (
           <ModuleQuickActions activeModules={activeModules} />
         ) : null}
-        {billing && !billingNeedsAttention ? (
+        {isActivated && billing && !billingNeedsAttention ? (
           <section className="rounded-2xl bg-green-50 p-3 text-xs text-green-700 shadow-sm">
             <p className="font-semibold">
               {t("dashboard.billing.label")}: {vitrinePlanByBillingId(billing.plan).title}
@@ -536,12 +575,14 @@ export default function DashboardPage() {
             <Link href="/help" className="rounded-lg bg-gray-50 px-3 py-2 text-xs hover:bg-gray-100">
               {t("onboarding.helpCenter")}
             </Link>
+            {isActivated ? (
             <Link
               href={BILLING_MANAGE_HREF}
               className="rounded-lg bg-gray-50 px-3 py-2 text-xs hover:bg-gray-100"
             >
               {t("onboarding.billing")}
             </Link>
+            ) : null}
             <Button
               type="button"
               variant="outline"

@@ -35,7 +35,6 @@ export async function POST(request: NextRequest) {
       slug?: string;
       phone?: string;
       modules?: string[];
-      plan?: string;
     };
 
     const name = body.name?.trim();
@@ -112,13 +111,11 @@ export async function POST(request: NextRequest) {
     }
 
     const now = new Date().toISOString();
-    const requested = String(body.plan || "").toLowerCase();
-    const paidPlan = requested === "pro" ? "pro" : null;
     await billingDb.from("billing_subscriptions").upsert(
       {
         store_id: savedStore.id,
-        plan: paidPlan || "starter",
-        status: paidPlan ? "trial" : "active",
+        plan: "starter",
+        status: "active",
         trial_start: now.slice(0, 10),
         trial_days: 14,
         updated_at: now,

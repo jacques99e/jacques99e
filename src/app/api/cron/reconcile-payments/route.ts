@@ -6,6 +6,7 @@ import { notifyStoreSubscribers } from "@/lib/push-server";
 import { fulfillPendingSalePayment, type SaleCheckoutPayload } from "@/lib/sale-payment";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { runDailyEvolutionDigest } from "@/lib/evolution-notify";
+import { nudgeIdlePaylinks } from "@/lib/paylink-idle";
 import { nudgeEndingTrials } from "@/lib/trial-nudge";
 
 /** Hobby : seul cron quotidien (paiements MoMo + relances essai). */
@@ -126,6 +127,13 @@ export async function GET(request: Request) {
     console.error("[cron] trial-nudge", e instanceof Error ? e.message : e);
   }
 
+  let idlePaylinks = 0;
+  try {
+    idlePaylinks = await nudgeIdlePaylinks(db);
+  } catch (e) {
+    console.error("[cron] paylink-idle", e instanceof Error ? e.message : e);
+  }
+
   let evolution = { stores: 0, created: 0, emailed: 0 };
   try {
     evolution = await runDailyEvolutionDigest(db);
@@ -140,6 +148,7 @@ export async function GET(request: Request) {
     billingOk,
     billingExpired,
     trialNudges,
+    idlePaylinks,
     evolution,
   });
 }

@@ -24,7 +24,8 @@ export default function AddProductPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
-  const [quantity, setQuantity] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [isFirstProduct, setIsFirstProduct] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [billing, setBilling] = useState<BillingSubscription | null>(null);
@@ -49,6 +50,11 @@ export default function AddProductPage() {
       }
     };
     void loadBilling();
+    const storeId = localStore.get()?.id;
+    if (!storeId) return;
+    void getProducts(storeId)
+      .then((rows) => setIsFirstProduct(rows.length === 0))
+      .catch(() => setIsFirstProduct(true));
   }, []);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -116,7 +122,7 @@ export default function AddProductPage() {
 
   return (
     <>
-      <AppHeader title="Ajouter un produit" />
+      <AppHeader title={isFirstProduct ? "Votre 1er produit" : "Ajouter un produit"} />
       <main className="mx-auto max-w-lg p-4">
         <form onSubmit={handleSave} className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
           <div>
@@ -158,6 +164,19 @@ export default function AddProductPage() {
             />
           </div>
 
+          {isFirstProduct ? (
+            <details className="text-sm text-gray-600">
+              <summary className="cursor-pointer text-xs font-medium text-gray-500">
+                Ajouter une description
+              </summary>
+              <Input
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Description du produit"
+                className="mt-2"
+              />
+            </details>
+          ) : (
           <div>
             <Label>Description</Label>
             <Input
@@ -167,6 +186,7 @@ export default function AddProductPage() {
               className="mt-1"
             />
           </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -208,14 +228,20 @@ export default function AddProductPage() {
             className="h-12 w-full bg-[#FF6F00] text-white hover:opacity-90"
             disabled={loading}
           >
-            {loading ? "Enregistrement..." : "Enregistrer le produit"}
+            {loading
+              ? "Enregistrement..."
+              : isFirstProduct
+                ? "Enregistrer et envoyer sur WhatsApp"
+                : "Enregistrer le produit"}
           </Button>
           {error ? (
             <p className="text-xs text-red-600">
               {error}{" "}
-              <Link href={billingUpgradeHref(billing)} className="font-semibold underline">
-                Payer maintenant
-              </Link>
+              {/limite|abonnement|expir/i.test(error) ? (
+                <Link href={billingUpgradeHref(billing)} className="font-semibold underline">
+                  Payer maintenant
+                </Link>
+              ) : null}
             </p>
           ) : null}
         </form>

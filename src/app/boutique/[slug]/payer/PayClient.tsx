@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Smartphone } from "lucide-react";
 import { useI18n } from "@/contexts/I18nContext";
@@ -24,6 +24,21 @@ export function PayClient({ store, products, selectedProduct }: PayClientProps) 
   const [quantity, setQuantity] = useState("1");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const key = `wazo_pay_open_${store.id}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      return;
+    }
+    void fetch("/api/boutique/pay/opened", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: store.slug }),
+    }).catch(() => undefined);
+  }, [store.id, store.slug]);
 
   const product = useMemo(
     () => products.find((p) => p.id === productId) || selectedProduct,

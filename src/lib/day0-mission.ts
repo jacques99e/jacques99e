@@ -7,6 +7,7 @@ export type Day0StepId = "product" | "share";
 
 export const DAY0_DONE_KEY = "wazo_day0_mission_done";
 export const DAY0_SHARE_KEY = "wazo_day0_share_done";
+const PAYMENT_LINK_SHARED_AT_KEY = "wazo_payment_link_shared_at";
 
 export const DAY0_STEPS: Array<{
   id: Day0StepId;
@@ -49,6 +50,20 @@ export function isDay0ShareDone(): boolean {
 export function markDay0ShareDone(): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(DAY0_SHARE_KEY, "1");
+  if (!localStorage.getItem(PAYMENT_LINK_SHARED_AT_KEY)) {
+    localStorage.setItem(PAYMENT_LINK_SHARED_AT_KEY, new Date().toISOString());
+  }
+}
+
+/** Après l'envoi du lien : attendre demain, puis proposer de le renvoyer s'il n'y a pas de vente. */
+export function getPaymentLinkReturnNudge(salesCount: number): "wait" | "resend" | null {
+  if (typeof window === "undefined") return null;
+  if (salesCount >= 1 || !isDay0ShareDone()) return null;
+  const raw = localStorage.getItem(PAYMENT_LINK_SHARED_AT_KEY);
+  if (!raw) return "resend";
+  const sharedAt = Date.parse(raw);
+  if (!Number.isFinite(sharedAt)) return "resend";
+  return Date.now() - sharedAt < 86_400_000 ? "wait" : "resend";
 }
 
 export function getDay0Step(
