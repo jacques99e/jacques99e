@@ -48,9 +48,10 @@ export async function nudgeIdlePaylinks(db: SupabaseClient): Promise<number> {
       .from("store_notifications")
       .select("dedup_key, body, emailed_at")
       .eq("store_id", storeId)
-      .in("dedup_key", ["paylink_opens", "paylink_shared", IDLE_KEY]);
+      .in("dedup_key", ["paylink_opens", "paylink_shared", IDLE_KEY, "pilot_coach"]);
 
     const byKey = new Map((notices || []).map((row) => [row.dedup_key, row]));
+    if (byKey.has("pilot_coach")) continue;
     if (paylinkOpenCount(byKey.get("paylink_opens")?.body) > 0) continue;
 
     const lastIdle = byKey.get(IDLE_KEY)?.emailed_at

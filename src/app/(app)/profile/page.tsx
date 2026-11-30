@@ -14,6 +14,7 @@ import { localStore } from "@/lib/db";
 import type { Language } from "@/types";
 import Link from "next/link";
 import { BILLING_MANAGE_HREF } from "@/lib/billing-checkout";
+import { isCoachOperator } from "@/lib/merchant-coach";
 import { useRouter } from "next/navigation";
 import { ExternalLink, Moon, Sun } from "lucide-react";
 
@@ -78,6 +79,15 @@ export default function ProfilePage() {
             {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </Button>
         </section>
+
+        {isCoachOperator(user?.email) ? (
+          <Link
+            href="/coach"
+            className="block rounded-xl bg-[#075E54] p-4 text-sm font-semibold text-white"
+          >
+            Accompagnement WhatsApp →
+          </Link>
+        ) : null}
 
         <section className="app-card p-4 dark:bg-gray-800">
           <p className="text-xs text-gray-500">{t("profile.role")}</p>

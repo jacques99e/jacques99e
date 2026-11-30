@@ -6,6 +6,7 @@ import { notifyStoreSubscribers } from "@/lib/push-server";
 import { fulfillPendingSalePayment, type SaleCheckoutPayload } from "@/lib/sale-payment";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { runDailyEvolutionDigest } from "@/lib/evolution-notify";
+import { runPilotCoach } from "@/lib/pilot-coach.mjs";
 import { nudgeIdlePaylinks } from "@/lib/paylink-idle";
 import { nudgeEndingTrials } from "@/lib/trial-nudge";
 
@@ -127,6 +128,13 @@ export async function GET(request: Request) {
     console.error("[cron] trial-nudge", e instanceof Error ? e.message : e);
   }
 
+  let pilotCoach = { sent: 0, skipped: 0 };
+  try {
+    pilotCoach = await runPilotCoach(db, { limit: 5 });
+  } catch (e) {
+    console.error("[cron] pilot-coach", e instanceof Error ? e.message : e);
+  }
+
   let idlePaylinks = 0;
   try {
     idlePaylinks = await nudgeIdlePaylinks(db);
@@ -149,6 +157,7 @@ export async function GET(request: Request) {
     billingExpired,
     trialNudges,
     idlePaylinks,
+    pilotCoach,
     evolution,
   });
 }
