@@ -9,7 +9,6 @@ import { boutiquePayShareText, boutiquePayUrl, shareableProductUrl, productShare
 import { localStore } from "@/lib/db";
 import { openWhatsAppShare } from "@/lib/whatsapp-share";
 import {
-  getProductLanding,
   landingToDescription,
   productLandingSlug,
   saveProductLanding,
@@ -39,7 +38,6 @@ export function ProductLandingButton({
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const existing = getProductLanding(product.id);
 
   const generate = async () => {
     setLoading(true);

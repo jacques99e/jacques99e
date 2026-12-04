@@ -31,6 +31,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  turbopack: {
+    root: process.cwd(),
+  },
   images: {
     dangerouslyAllowSVG: false,
     contentDispositionType: "attachment",

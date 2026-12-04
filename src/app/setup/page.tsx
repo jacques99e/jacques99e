@@ -80,7 +80,7 @@ export default function SetupPage() {
       if (cancelled) return;
 
       if (!session?.user) {
-        window.location.href = "/login";
+        router.replace("/login");
         return;
       }
 
@@ -107,7 +107,7 @@ export default function SetupPage() {
             if (mods[0] !== "commerce") setShowOtherActivities(true);
           }
         }
-        if (!cancelled && !name && profile?.full_name) {
+        if (!cancelled && profile?.full_name) {
           setName(profile.full_name);
           setSlug(slugify(profile.full_name));
         }

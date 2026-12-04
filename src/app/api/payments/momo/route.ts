@@ -245,22 +245,62 @@ export async function POST(request: NextRequest) {
 
     // CinetPay alternative
     if (provider === "cinetpay") {
-      const res = await fetch("https://api-checkout.cinetpay.com/v2/payment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          apikey: apiKey,
-          site_id: process.env.CINETPAY_SITE_ID,
-          transaction_id: transactionId,
-          amount,
-          currency: "XOF",
-          description: `Wazo - ${method}`,
-          notify_url: `${process.env.NEXT_PUBLIC_APP_URL}/api/payments/momo/callback?tx=${transactionId}`,
-          return_url: `${process.env.NEXT_PUBLIC_APP_URL}/sales`,
-          channels: "ALL",
-        }),
-      });
-      const data = await res.json();
+      const callbackSecret = process.env.PAYMENT_CALLBACK_SECRET?.trim() ?? "";
+      const isProd =
+        process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
+      if (isProd && !callbackSecret) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "PAYMENT_CALLBACK_SECRET manquant. Configurez-le avant d'accepter des paiements.",
+          },
+          { status: 503 }
+        );
+      }
+      if (!process.env.CINETPAY_SITE_ID) {
+        return NextResponse.json(
+          { success: false, error: "CINETPAY_SITE_ID manquant." },
+          { status: 400 }
+        );
+      }
+
+      const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://app.wazo-digital.com").replace(
+        /\/$/,
+        ""
+      );
+      const callbackQuery = new URLSearchParams({ tx: transactionId });
+      if (callbackSecret) callbackQuery.set("secret", callbackSecret);
+      const cinetController = new AbortController();
+      const cinetTimeout = setTimeout(() => cinetController.abort(), 12_000);
+      let cinetResponse: Response;
+      try {
+        cinetResponse = await fetch("https://api-checkout.cinetpay.com/v2/payment", {
+          method: "POST",
+          signal: cinetController.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            apikey: apiKey,
+            site_id: process.env.CINETPAY_SITE_ID,
+            transaction_id: transactionId,
+            amount,
+            currency: "XOF",
+            description: `Wazo - ${method}`,
+            notify_url: `${appUrl}/api/payments/momo/callback?${callbackQuery.toString()}`,
+            return_url: `${appUrl}/sales`,
+            channels: "ALL",
+          }),
+        });
+      } catch (cinetError) {
+        const message =
+          cinetError instanceof Error && cinetError.name === "AbortError"
+            ? "CinetPay ne répond pas (délai dépassé)."
+            : "Impossible de joindre CinetPay.";
+        return NextResponse.json({ success: false, error: message }, { status: 502 });
+      } finally {
+        clearTimeout(cinetTimeout);
+      }
+
+      const data = (await cinetResponse.json().catch(() => ({}))) as Record<string, unknown>;
       await billingDb
         .from("billing_payments")
         .update({ payload: data, updated_at: new Date().toISOString() })

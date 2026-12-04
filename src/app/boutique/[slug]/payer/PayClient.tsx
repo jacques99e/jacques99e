@@ -160,7 +160,6 @@ export function PayClient({ store, products, selectedProduct }: PayClientProps) 
               <div className="overflow-hidden rounded-2xl border border-[#075E54]/10 bg-white">
                 <div className="flex gap-3 p-3">
                   {product.image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={product.image_url}
                       alt=""

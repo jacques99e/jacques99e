@@ -585,7 +585,6 @@ export default function ProductsPage() {
                   >
                     <div className="relative aspect-square bg-gradient-to-br from-gray-100 to-gray-50">
                       {p.image_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={p.image_url}
                           alt={p.name}

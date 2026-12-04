@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Megaphone, Plus, Trash2 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
@@ -31,13 +31,13 @@ export default function PromotionsPage() {
     return d.toISOString().slice(0, 10);
   });
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     if (store?.id) setRows(listPromotions(store.id));
-  };
+  }, [store?.id]);
 
   useEffect(() => {
     refresh();
-  }, [store?.id]);
+  }, [refresh]);
 
   const products = useMemo(() => readLocalProducts(), []);
 

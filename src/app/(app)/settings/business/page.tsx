@@ -244,7 +244,6 @@ export default function BusinessSettingsPage() {
             <div className="space-y-2">
               <label className="block text-xs text-gray-500">Logo boutique</label>
               {storeIdentity.logo_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img src={storeIdentity.logo_url} alt="" className="h-20 w-20 rounded-xl object-cover" />
               ) : null}
               <Input
@@ -266,7 +265,6 @@ export default function BusinessSettingsPage() {
             <div className="space-y-2">
               <label className="block text-xs text-gray-500">Couverture boutique</label>
               {storeIdentity.cover_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img src={storeIdentity.cover_url} alt="" className="h-24 w-full rounded-xl object-cover" />
               ) : null}
               <Input

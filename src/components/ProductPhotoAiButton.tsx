@@ -33,7 +33,10 @@ export function ProductPhotoAiButton({
   const [hint, setHint] = useState("");
   const lastFileRef = useRef<File | null>(null);
   const onFilledRef = useRef(onFilled);
-  onFilledRef.current = onFilled;
+
+  useEffect(() => {
+    onFilledRef.current = onFilled;
+  }, [onFilled]);
 
   const analyze = useCallback(async (fileToAnalyze: File | null) => {
     setError("");

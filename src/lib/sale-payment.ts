@@ -34,10 +34,40 @@ export async function fulfillPendingSalePayment(
 
   const total = Number(salePayload.total ?? 0);
   if (!Number.isFinite(total) || total <= 0) return { error: "Montant invalide." };
+  const roundedTotal = Math.round(total);
+
+  const normalizedItems = salePayload.items.map((item) => ({
+    ...item,
+    quantity: Number(item.quantity),
+    unit_price: Number(item.unit_price),
+    line_total: Number(item.line_total),
+  }));
+
+  for (const item of normalizedItems) {
+    if (
+      !String(item.product_id || "").trim() ||
+      !Number.isInteger(item.quantity) ||
+      item.quantity <= 0 ||
+      !Number.isFinite(item.unit_price) ||
+      item.unit_price < 0 ||
+      !Number.isFinite(item.line_total) ||
+      item.line_total < 0
+    ) {
+      return { error: "Article ou quantité invalide." };
+    }
+  }
+
+  const itemsTotal = normalizedItems.reduce(
+    (sum, item) => sum + Math.round(item.line_total),
+    0
+  );
+  if (itemsTotal !== roundedTotal) {
+    return { error: "Le montant ne correspond pas aux articles." };
+  }
 
   const result = await upsertSaleByExternalId(supabase, storeId, {
-    total_amount: total,
-    total,
+    total_amount: roundedTotal,
+    total: roundedTotal,
     payment_method: salePayload.payment_method || "momo",
     payment_status: "completed",
     external_local_id: externalId,

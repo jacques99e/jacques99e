@@ -82,7 +82,7 @@ git push origin v1.0.0
 ## Phase 3 — Croissance (mois 1)
 
 - [x] Google Search Console : balise déployée (`npm run launch:gsc`)
-- [ ] GSC : cliquer « Vérifier » + soumettre sitemap dans la console Google
+- [x] GSC : propriété vérifiée + sitemap soumis dans la console Google
 - [x] IndexNow + sitemap soumis (cron `/api/cron/submit-indexing` — 11 URLs)
 - [ ] 1 post réseaux : `npm run launch:social register` ou `pilote`
 - [ ] Premier client payant (upgrade Pro via MoMo)

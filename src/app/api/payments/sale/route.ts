@@ -16,6 +16,7 @@ import {
   type SaleCheckoutItem,
   type SaleCheckoutPayload,
 } from "@/lib/sale-payment";
+import { hasValidCheckoutProductIds } from "@/lib/sale-validation";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
 /**
@@ -57,6 +58,12 @@ export async function POST(request: NextRequest) {
     if (!items.length) {
       return NextResponse.json({ success: false, error: "Panier vide." }, { status: 400 });
     }
+    if (!hasValidCheckoutProductIds(items)) {
+      return NextResponse.json(
+        { success: false, error: "Chaque article doit avoir un produit valide." },
+        { status: 400 }
+      );
+    }
 
     const { data: ownedStore } = await db
       .from("stores")
@@ -86,7 +93,7 @@ export async function POST(request: NextRequest) {
     const salePayload: SaleCheckoutPayload = {
       external_local_id: externalLocalId,
       items: items.map((i) => ({
-        product_id: String(i.product_id),
+        product_id: i.product_id.trim(),
         name: String(i.name || "Produit"),
         quantity: Number(i.quantity || 1),
         unit_price: Number(i.unit_price || 0),
@@ -95,6 +102,34 @@ export async function POST(request: NextRequest) {
       total: amountXof,
       payment_method: "momo",
     };
+
+    for (const item of salePayload.items) {
+      if (
+        !item.product_id.trim() ||
+        !Number.isInteger(item.quantity) ||
+        item.quantity <= 0 ||
+        !Number.isFinite(item.unit_price) ||
+        item.unit_price < 0 ||
+        !Number.isFinite(item.line_total) ||
+        item.line_total < 0
+      ) {
+        return NextResponse.json(
+          { success: false, error: "Article ou quantité invalide." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const itemsTotal = salePayload.items.reduce(
+      (sum, item) => sum + Math.round(item.line_total),
+      0
+    );
+    if (itemsTotal !== amountXof) {
+      return NextResponse.json(
+        { success: false, error: "Le montant ne correspond pas aux articles." },
+        { status: 400 }
+      );
+    }
 
     const provider = process.env.PAYMENT_PROVIDER || "paydunya";
     const mode = getPaymentMode();

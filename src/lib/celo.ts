@@ -67,16 +67,6 @@ const CELO_MAINNET_RPC_FALLBACKS = [
   "https://celo.drpc.org",
 ];
 
-function resolveRpcUrl(mode: CeloMode): string {
-  const custom = process.env.CELO_RPC_URL?.trim();
-  if (custom) return custom;
-  const chain = resolveChain(mode);
-  if (mode === "alfajores") {
-    return ALFAJORES_RPC_FALLBACKS[0] ?? chain.rpcUrls.default.http[0];
-  }
-  return chain.rpcUrls.default.http[0];
-}
-
 function createCeloTransport(mode: CeloMode) {
   const fallbacks = mode === "alfajores" ? ALFAJORES_RPC_FALLBACKS : CELO_MAINNET_RPC_FALLBACKS;
   const urls = [process.env.CELO_RPC_URL?.trim(), ...fallbacks].filter(

@@ -216,7 +216,7 @@ export default function SellHarvestPage() {
             <Label>Photo (optionnel)</Label>
             <label className="mt-1 flex h-28 w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 text-gray-500">
               {imagePreviewUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
+
                 <img src={imagePreviewUrl} alt="" className="h-full w-full rounded-xl object-cover" />
               ) : (
                 <Camera className="h-6 w-6" />

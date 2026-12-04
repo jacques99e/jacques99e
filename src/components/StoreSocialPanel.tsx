@@ -62,7 +62,9 @@ export function StoreSocialPanel({ storeId }: { storeId: string }) {
   }, [load]);
 
   const connect = () => {
-    window.location.href = `/api/social/meta/connect?storeId=${encodeURIComponent(storeId)}`;
+    const link = document.createElement("a");
+    link.href = `/api/social/meta/connect?storeId=${encodeURIComponent(storeId)}`;
+    link.click();
   };
 
   const disconnect = async () => {

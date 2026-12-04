@@ -8,6 +8,7 @@ import { isProductUuid, productToRow, rowToProduct } from "@/lib/product-db-map"
 import type { Product, Sale, SyncQueueItem, DeliveryStatus } from "@/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { replaceSaleItems, saleItemProductId, upsertSaleByExternalId } from "@/lib/sale-cloud";
+import { validateSalePayload } from "@/lib/sale-validation";
 
 export async function enqueueSync(item: Omit<SyncQueueItem, "id" | "created_at">) {
   if (!db) return;
@@ -149,7 +150,12 @@ async function syncSale(
   }> };
 
   const localRef = payload._localId || payload.id;
-  const total = Number(payload.total_amount ?? 0);
+  const validation = validateSalePayload(
+    payload.total_amount,
+    payload.items
+  );
+  if (!validation.ok) throw new Error(validation.error);
+  const total = validation.total;
 
   const result = await upsertSaleByExternalId(supabase, storeId, {
     total_amount: total,

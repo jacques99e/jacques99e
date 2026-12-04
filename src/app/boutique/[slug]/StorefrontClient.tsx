@@ -57,7 +57,6 @@ export function StorefrontClient({ store, contactPhone = "" }: StorefrontClientP
       {/* Hero full-bleed */}
       <header className="relative min-h-[52vh] overflow-hidden md:min-h-[58vh]">
         {store.cover_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={store.cover_url}
             alt=""
@@ -70,7 +69,6 @@ export function StorefrontClient({ store, contactPhone = "" }: StorefrontClientP
 
         <div className="relative mx-auto flex min-h-[52vh] max-w-3xl flex-col items-center justify-end px-5 pb-10 pt-16 text-center text-white md:min-h-[58vh] md:pb-14">
           {store.logo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={store.logo_url}
               alt=""
@@ -170,7 +168,6 @@ export function StorefrontClient({ store, contactPhone = "" }: StorefrontClientP
                   <Link href={productHref} className="flex flex-1 flex-col">
                     <div className="relative aspect-square overflow-hidden bg-[#F3F1EB]">
                       {product.image_url && !failedImages[product.id] ? (
-                        // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={product.image_url}
                           alt={product.name}

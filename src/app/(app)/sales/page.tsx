@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { Minus, Plus, Trash2, Megaphone } from "lucide-react";
+import { Copy, Minus, Plus, Trash2, Megaphone } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
@@ -44,25 +44,24 @@ interface LocalSale {
   payment_status?: string;
 }
 
-function buildWhatsappReceipt(
+function buildReceiptText(
   items: LocalSale["items"],
   saleTotal: number,
   paymentLabel: string
 ) {
   const store = localStore.get();
   const payUrl = boutiquePayUrl(store?.slug, items[0]?.product_id);
-  const receiptText = [
+  return [
     `Reçu — ${store?.name || "Wazo"}`,
     ...items.map((i) => `- ${i.name} x${i.quantity} = ${formatCurrency(i.line_total)}`),
     `TOTAL: ${formatCurrency(saleTotal)}`,
     `Payé : ${paymentLabel}`,
     payUrl ? "" : null,
-    payUrl ? "Pour recommander, le client paie ici :" : null,
+    payUrl ? "Prochaine commande, sans passer à la boutique :" : null,
     payUrl,
   ]
     .filter((line) => line !== null)
     .join("\n");
-  return `https://wa.me/?text=${encodeURIComponent(receiptText)}`;
 }
 
 function SalesPageInner() {
@@ -79,9 +78,11 @@ function SalesPageInner() {
   const [confirmation, setConfirmation] = useState<{
     total: number;
     whatsappLink: string;
+    receiptText: string;
     paymentMethod: string;
     syncWarning?: string;
   } | null>(null);
+  const [copiedReceipt, setCopiedReceipt] = useState(false);
 
   useEffect(() => {
     const store = localStore.get();
@@ -146,9 +147,12 @@ function SalesPageInner() {
             if (store?.id) {
               void getProducts(store.id).then((rows) => setProducts(rows.map(productToLegacy)));
             }
+            const receiptText = buildReceiptText(items, saleTotal, "Mobile Money");
+            setCopiedReceipt(false);
             setConfirmation({
               total: saleTotal,
-              whatsappLink: buildWhatsappReceipt(items, saleTotal, "Mobile Money"),
+              receiptText,
+              whatsappLink: `https://wa.me/?text=${encodeURIComponent(receiptText)}`,
               paymentMethod: "momo",
             });
             setCart([]);
@@ -279,11 +283,14 @@ function SalesPageInner() {
         : sale.payment_method === "card"
           ? "Carte"
           : "Espèces";
-    const whatsappLink = buildWhatsappReceipt(sale.items, sale.total, paymentLabel);
+    const receiptText = buildReceiptText(sale.items, sale.total, paymentLabel);
+    const whatsappLink = `https://wa.me/?text=${encodeURIComponent(receiptText)}`;
 
+    setCopiedReceipt(false);
     setConfirmation({
       total: sale.total,
       whatsappLink,
+      receiptText,
       paymentMethod: sale.payment_method,
       syncWarning,
     });
@@ -347,7 +354,7 @@ function SalesPageInner() {
         }
         const checkout = paydunyaCheckoutUrl(data.checkout_url);
         if (checkout) {
-          window.location.href = checkout;
+          window.location.assign(checkout);
           return;
         }
         if (data.status === "succeeded") {
@@ -438,9 +445,79 @@ function SalesPageInner() {
 
   const startNewSale = () => {
     setConfirmation(null);
+    setCopiedReceipt(false);
     setCart([]);
     setPayError(null);
   };
+
+  const markReceiptShared = () => {
+    notePaylinkShared(localStore.get()?.id);
+  };
+
+  if (confirmation) {
+    const paidLabel =
+      confirmation.paymentMethod === "momo"
+        ? "Mobile Money"
+        : confirmation.paymentMethod === "card"
+          ? "Carte"
+          : "Espèces";
+    return (
+      <>
+        <AppHeader title="Reçu" />
+        <main className="app-page mx-auto max-w-lg space-y-4 pb-24">
+          <section className="rounded-3xl border border-[#25D366]/40 bg-[#25D366]/10 p-5 shadow-sm">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#128C7E]">
+              Vente enregistrée
+            </p>
+            <h2 className="mt-1 text-xl font-extrabold text-gray-900">
+              {formatCurrency(confirmation.total)} en {paidLabel.toLowerCase()}
+            </h2>
+            <p className="mt-2 text-sm text-gray-600">
+              Envoyez le reçu au client. Il contient le lien pour commander la prochaine fois sans passer à la boutique.
+            </p>
+            {confirmation.syncWarning ? (
+              <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                {confirmation.syncWarning}
+              </p>
+            ) : null}
+            <Button asChild className="mt-4 h-14 w-full bg-[#25D366] text-base font-bold text-white hover:bg-[#1da851]">
+              <a
+                href={confirmation.whatsappLink}
+                target="_blank"
+                rel="noreferrer"
+                onClick={markReceiptShared}
+              >
+                Envoyer le reçu au client
+              </a>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-2 w-full"
+              onClick={() => {
+                void navigator.clipboard.writeText(confirmation.receiptText).then(() => {
+                  markReceiptShared();
+                  setCopiedReceipt(true);
+                }).catch(() => {
+                  setCopiedReceipt(false);
+                });
+              }}
+            >
+              <Copy className="h-4 w-4" />
+              {copiedReceipt ? "Reçu copié" : "Copier le reçu"}
+            </Button>
+            <button
+              type="button"
+              className="mt-4 w-full text-center text-xs text-gray-500 underline"
+              onClick={startNewSale}
+            >
+              Nouvelle vente
+            </button>
+          </section>
+        </main>
+      </>
+    );
+  }
 
   return (
     <>
@@ -485,45 +562,6 @@ function SalesPageInner() {
             {voiceHint}
           </p>
         ) : null}
-
-        {confirmation && (
-          <section className="app-card space-y-3 border-green-200 bg-green-50/50 p-4">
-            <p className="text-sm font-medium text-green-700">
-              Vente enregistrée avec succès ! Total: {formatCurrency(confirmation.total)}
-            </p>
-            <p className="text-xs text-gray-600">
-              Méthode de paiement:{" "}
-              {confirmation.paymentMethod === "cash"
-                ? "Espèces"
-                : confirmation.paymentMethod === "momo"
-                  ? "Mobile Money"
-                  : confirmation.paymentMethod}
-            </p>
-            {confirmation.syncWarning ? (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                {confirmation.syncWarning}
-              </p>
-            ) : (
-              <p className="text-xs text-green-700">Synchronisée avec le cloud.</p>
-            )}
-            <Button asChild className="h-12 w-full bg-[#25D366] text-white hover:bg-[#1da851]">
-              <a
-                href={confirmation.whatsappLink}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => notePaylinkShared(localStore.get()?.id)}
-              >
-                Envoyer le reçu au client
-              </a>
-            </Button>
-            <p className="text-center text-[11px] text-gray-500">
-              Le message contient le reçu et le lien pour recommander.
-            </p>
-            <Button variant="outline" className="w-full" onClick={startNewSale}>
-              Nouvelle vente
-            </Button>
-          </section>
-        )}
 
         <Input
           type="search"
@@ -591,7 +629,6 @@ function SalesPageInner() {
             >
               <div className="relative aspect-[4/3] bg-gray-100">
                 {p.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img src={p.image_url} alt="" className="h-full w-full object-cover" />
                 ) : (
                   <div className="flex h-full items-center justify-center text-gray-300">

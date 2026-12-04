@@ -105,7 +105,6 @@ export default function DashboardPage() {
   const [latestSales, setLatestSales] = useState<LocalSale[]>([]);
   const [popularProducts, setPopularProducts] = useState<Array<{ name: string; sold: number }>>([]);
   const [productsCount, setProductsCount] = useState(0);
-  const [salesCount, setSalesCount] = useState(0);
   const [payPending, setPayPending] = useState(0);
   const [payOpens, setPayOpens] = useState(0);
   const [linkShared, setLinkShared] = useState(false);
@@ -218,7 +217,6 @@ export default function DashboardPage() {
     const storeId = localStore.get()?.id;
     const sales = readLocalSales(storeId || undefined) as LocalSale[];
     setProductsCount((current) => Math.max(current, products.length));
-    setSalesCount(sales.length);
     const clientsRaw = localStorage.getItem(
       storeId ? `wazo_clients_${storeId}` : "wazo_clients"
     );
@@ -282,7 +280,6 @@ export default function DashboardPage() {
       void refreshSalesFromCloud(storeId).then(() => {
         if (cancelled) return;
         const fresh = readLocalSales(storeId) as LocalSale[];
-        setSalesCount(fresh.length);
         const todayFresh = fresh.filter((sale) => getSaleDate(sale).slice(0, 10) === today);
         setTodaySalesCount(todayFresh.length);
         setTodayTotal(todayFresh.reduce((sum, sale) => sum + getSaleTotal(sale), 0));

@@ -90,7 +90,8 @@ function isSuccessfulPayment(payload: Record<string, unknown>): boolean {
 
 async function paymentConfirmed(
   payload: Record<string, unknown>,
-  storedPayload?: Record<string, unknown> | null
+  storedPayload?: Record<string, unknown> | null,
+  provider?: string
 ): Promise<boolean> {
   const invoiceToken =
     extractInvoiceToken(payload) ||
@@ -98,6 +99,43 @@ async function paymentConfirmed(
   if (invoiceToken) {
     const confirm = await confirmPaydunyaInvoice(invoiceToken, getPaymentMode());
     return confirm.ok;
+  }
+  if (provider === "cinetpay") {
+    const apikey = process.env.PAYMENT_API_KEY?.trim();
+    const siteId = process.env.CINETPAY_SITE_ID?.trim();
+    const transactionId =
+      extractTransactionId(payload, null) ||
+      extractTransactionId((storedPayload || {}) as Record<string, unknown>, null);
+    if (!apikey || !siteId || !transactionId) return false;
+
+    try {
+      const response = await fetch("https://api-checkout.cinetpay.com/v2/payment/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apikey,
+          site_id: siteId,
+          transaction_id: transactionId,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const result = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+      const code = String(result.code ?? "");
+      const data =
+        result.data && typeof result.data === "object"
+          ? (result.data as Record<string, unknown>)
+          : {};
+      const status = String(
+        result.status ?? data.status ?? result.message ?? ""
+      ).toLowerCase();
+      return (
+        response.ok &&
+        (code === "00" || code === "201") &&
+        ["accepted", "success", "succeeded", "completed", "paid", "ok"].includes(status)
+      );
+    } catch {
+      return false;
+    }
   }
   // Sans facture confirmée par PayDunya, un status=success envoyé par l'appelant ne compte pas.
   if (isProductionLike() && getPaymentMode() !== "simulate") {
@@ -113,7 +151,7 @@ async function handleSaleCallback(
 ) {
   const { data: payment, error } = await serviceSupabase
     .from("sale_payments")
-    .select("id,store_id,status,sale_payload,sale_id,provider_tx_id,payload,amount")
+    .select("id,store_id,status,sale_payload,sale_id,provider_tx_id,payload,amount,provider")
     .eq("provider_tx_id", txId)
     .maybeSingle();
 
@@ -123,7 +161,7 @@ async function handleSaleCallback(
     payment.payload && typeof payment.payload === "object"
       ? (payment.payload as Record<string, unknown>)
       : {};
-  const confirmed = await paymentConfirmed(payload, stored);
+  const confirmed = await paymentConfirmed(payload, stored, payment.provider);
   const now = new Date().toISOString();
 
   if (!confirmed) {
@@ -246,7 +284,7 @@ async function handleCallback(request: NextRequest, payload: Record<string, unkn
       payment.payload && typeof payment.payload === "object"
         ? (payment.payload as Record<string, unknown>)
         : {};
-    const success = await paymentConfirmed(payload, stored);
+    const success = await paymentConfirmed(payload, stored, payment.provider);
     if (!success) {
       const status = String(
         payload.status ?? payload.payment_status ?? payload.cpm_result ?? ""

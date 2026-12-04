@@ -23,7 +23,6 @@ const LOG_EMOJIS = ["🚚", "📦", "🗺️", "🛵", "🏍️", "🚛", "📍"
 const HEALTH_EMOJIS = ["🏥", "💊", "🩺", "❤️", "🧬", "🩹", "📋", "🫀"];
 const AGRI_EMOJIS = ["🌾", "🌱", "🚜", "🌽", "🍅", "☀️", "🌧️", "🧺"];
 const CHAIN_EMOJIS = ["🔗", "⛓️", "🔐", "📜", "🏷️", "🧾", "🌍", "✅"];
-const GEN_EMOJIS = ["🚀", "🎉", "🧩", "📣", "🤝", "💡", "🌍", "⭐"];
 
 function pick<T>(arr: T[], index: number): T {
   return arr[index % arr.length];

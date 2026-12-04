@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { MapPin, Plus, Trash2 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
@@ -25,13 +25,13 @@ export default function LogisticsZonesPage() {
   const [lookup, setLookup] = useState("");
   const [estimate, setEstimate] = useState<DeliveryZone | null>(null);
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     if (store?.id) setZones(listDeliveryZones(store.id));
-  };
+  }, [store?.id]);
 
   useEffect(() => {
     refresh();
-  }, [store?.id]);
+  }, [refresh]);
 
   const submit = () => {
     if (!store?.id || !name.trim()) return;

@@ -9,7 +9,6 @@ import {
   upsertLegacyProduct,
 } from "@/lib/product-legacy-mirror";
 import { readLocalProducts } from "@/lib/local-products";
-import { supabase } from "@/lib/supabase/client";
 import { enqueueSync, generateLocalId, syncAll } from "@/lib/sync";
 import type { Product } from "@/types";
 

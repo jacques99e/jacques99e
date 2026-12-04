@@ -104,7 +104,7 @@ function readProductsWithImages(): Array<{
   image_url?: string | null;
 }> {
   const products = readLocalProducts();
-  let rawImages = new Map<string, string | null>();
+  const rawImages = new Map<string, string | null>();
   try {
     const raw = localStorage.getItem("wazo_products");
     if (raw) {

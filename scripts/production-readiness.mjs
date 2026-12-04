@@ -32,7 +32,8 @@ function loadEnv() {
 
 function run(label, cmd, args, cwd = ROOT) {
   console.log(`\n▶ ${label}`);
-  const r = spawnSync(cmd, args, { cwd, stdio: "inherit", shell: true });
+  const executable = cmd === "node" ? process.execPath : cmd;
+  const r = spawnSync(executable, args, { cwd, stdio: "inherit", shell: false });
   return r.status === 0;
 }
 

@@ -128,7 +128,6 @@ export function ProductDetailClient({
           <div className="relative overflow-hidden bg-[#F3F1EB] lg:rounded-3xl lg:shadow-sm">
             <div className="relative aspect-square w-full">
               {product.image_url && !imageFailed ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={product.image_url}
                   alt={product.name}

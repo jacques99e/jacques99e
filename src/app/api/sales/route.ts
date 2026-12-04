@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkStoreAccess, requireAuthContext } from "@/lib/api-auth";
 import { replaceSaleItems, saleItemProductId, upsertSaleByExternalId } from "@/lib/sale-cloud";
 import { createServiceSupabase } from "@/lib/supabase/server";
+import { validateSalePayload } from "@/lib/sale-validation";
 
 type SaleItemBody = {
   product_id?: string | null;
@@ -102,11 +103,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: access.error }, { status: access.status });
     }
 
-    const total = Number(body.total_amount ?? body.total ?? 0);
+    const validation = validateSalePayload(
+      body.total_amount ?? body.total,
+      body.items
+    );
+    if (!validation.ok) {
+      return NextResponse.json(
+        { success: false, error: validation.error },
+        { status: 400 }
+      );
+    }
+    const roundedTotal = validation.total;
+    const items = validation.items as SaleItemBody[];
+
     const service = await createServiceSupabase();
     const result = await upsertSaleByExternalId(service, storeId, {
-      total_amount: total,
-      total,
+      total_amount: roundedTotal,
+      total: roundedTotal,
       payment_method: body.payment_method || "cash",
       payment_status: body.payment_status || "completed",
       external_local_id: externalLocalId,
@@ -116,7 +129,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: result.error }, { status: 500 });
     }
 
-    const items = body.items || [];
     if (items.length) {
       const itemsResult = await replaceSaleItems(
         service,

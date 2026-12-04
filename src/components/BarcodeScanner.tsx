@@ -112,7 +112,9 @@ export function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
   const onScanRef = useRef(onScan);
   const scannerRef = useRef<import("html5-qrcode").Html5Qrcode | null>(null);
 
-  onScanRef.current = onScan;
+  useEffect(() => {
+    onScanRef.current = onScan;
+  }, [onScan]);
 
   const stopScanner = useCallback(async () => {
     const scanner = scannerRef.current;

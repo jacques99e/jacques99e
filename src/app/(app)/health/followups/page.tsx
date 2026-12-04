@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Bell, Plus, Trash2 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
@@ -26,13 +26,13 @@ export default function HealthFollowUpsPage() {
   const [reason, setReason] = useState("");
   const [phone, setPhone] = useState("");
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     if (store?.id) setRows(listFollowUps(store.id));
-  };
+  }, [store?.id]);
 
   useEffect(() => {
     refresh();
-  }, [store?.id]);
+  }, [refresh]);
 
   const overdue = store?.id ? overdueFollowUps(store.id) : [];
 
