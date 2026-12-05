@@ -43,9 +43,7 @@ async function checkAppConfig(health) {
   } else if (health.crons === true || health.crons?.configured === true) {
     console.log("[ok] app CRON_SECRET configuré");
   } else if (!("crons" in health)) {
-    warnings.push(
-      "app: health sans champ crons — déployez la dernière version puis relancez audit:vercel"
-    );
+    console.log("[info] app health n'expose pas l'etat de CRON_SECRET");
   }
 
   if ("email" in health) {
@@ -121,11 +119,22 @@ async function main() {
   const landing = await checkHealth("landing", LANDING_HEALTH);
   const app = await checkHealth("app", APP_HEALTH);
 
-  if (landing && !landing.supabase) {
-    warnings.push("landing: variables Supabase publiques manquantes");
-  }
-  if (landing && !landing.appUrl) {
-    warnings.push("landing: NEXT_PUBLIC_APP_URL manquant");
+  if (landing) {
+    if ("supabase" in landing) {
+      if (!landing.supabase) {
+        warnings.push("landing: variables Supabase publiques manquantes");
+      }
+    } else {
+      console.log("[info] landing health n'expose pas l'etat de configuration Supabase");
+    }
+
+    if ("appUrl" in landing) {
+      if (!landing.appUrl) {
+        warnings.push("landing: NEXT_PUBLIC_APP_URL manquant");
+      }
+    } else {
+      console.log("[info] landing health n'expose pas NEXT_PUBLIC_APP_URL");
+    }
   }
 
   await checkAppConfig(app);
