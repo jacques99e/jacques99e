@@ -11,7 +11,6 @@ import {
   payloadWithInvoiceToken,
   validatePaydunyaKeys,
 } from "@/lib/paydunya";
-import { allowIp } from "@/lib/rate-limit";
 import { isSafeStoreSlug } from "@/lib/utils";
 import {
   fulfillPendingSalePayment,
@@ -30,13 +29,6 @@ function clip(value: string, max: number): string {
  * Le prix vient toujours de la base — jamais du client.
  */
 export async function POST(request: Request) {
-  if (!(await allowIp(request, "boutique-pay", 8, 60 * 60 * 1000))) {
-    return NextResponse.json(
-      { success: false, error: "Trop de paiements. Réessayez plus tard." },
-      { status: 429 }
-    );
-  }
-
   let body: {
     slug?: string;
     productId?: string;

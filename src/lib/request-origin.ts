@@ -1,4 +1,4 @@
-import { PROD_APP_URL, PROD_LANDING_URL } from "@/lib/site-urls";
+import { PROD_APP_URL, PROD_LANDING_URL } from "./site-urls";
 
 const WEBHOOK_PREFIXES = [
   "/api/payments/momo/callback",
@@ -6,6 +6,13 @@ const WEBHOOK_PREFIXES = [
   "/api/social/meta/callback",
   "/api/cron/",
 ];
+
+type PublicRateLimit = {
+  scope: string;
+  max: number;
+  windowMs: number;
+  errorMessage?: string;
+};
 
 export function isWebhookPath(pathname: string): boolean {
   return WEBHOOK_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
@@ -27,22 +34,32 @@ export function isAllowedOrigin(request: Request): boolean {
   return allowedOrigins().some((allowed) => origin === allowed);
 }
 
-export function allowPublicApi(pathname: string, method: string): { scope: string; max: number; windowMs: number } | null {
+export function allowPublicApi(pathname: string, method: string): PublicRateLimit | null {
   const m = method.toUpperCase();
   if (pathname.startsWith("/api/boutique/orders") && m === "POST") {
-    return { scope: "boutique-orders", max: 12, windowMs: 60 * 60 * 1000 };
+    return {
+      scope: "boutique-orders",
+      max: 12,
+      windowMs: 60 * 60 * 1000,
+      errorMessage: "Trop de commandes. Réessayez plus tard.",
+    };
   }
   if (pathname.startsWith("/api/boutique/pay/status") && m === "GET") {
     return { scope: "boutique-pay-status", max: 40, windowMs: 60 * 1000 };
   }
-  if (pathname === "/api/boutique/pay/opened" && m === "POST") {
-    return { scope: "paylink-open", max: 40, windowMs: 60 * 60 * 1000 };
-  }
   if (pathname === "/api/boutique/pay/shared" && m === "POST") {
     return { scope: "paylink-shared", max: 30, windowMs: 60 * 60 * 1000 };
   }
+  if (pathname === "/api/boutique/pay/opened" && m === "POST") {
+    return null;
+  }
   if (pathname.startsWith("/api/boutique/pay") && m === "POST") {
-    return { scope: "boutique-pay", max: 8, windowMs: 60 * 60 * 1000 };
+    return {
+      scope: "boutique-pay",
+      max: 8,
+      windowMs: 60 * 60 * 1000,
+      errorMessage: "Trop de paiements. Réessayez plus tard.",
+    };
   }
   if (pathname.includes("/api/education/public/") && pathname.endsWith("/enroll") && m === "POST") {
     return { scope: "edu-enroll", max: 20, windowMs: 60 * 60 * 1000 };

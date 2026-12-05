@@ -6,6 +6,11 @@ import { fileURLToPath } from "url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
+if (process.env.ALLOW_PRODUCTION_TEST_MUTATIONS !== "true") {
+  console.error("Refusing to mutate sales; set ALLOW_PRODUCTION_TEST_MUTATIONS=true only after verifying the test account and target.");
+  process.exit(1);
+}
+
 function loadEnv() {
   const envPath = path.join(ROOT, "..", ".env.local");
   const out = {};
@@ -22,6 +27,22 @@ function loadEnv() {
 }
 
 const env = loadEnv();
+const email = process.env.E2E_OWNER_EMAIL?.trim();
+const password = process.env.E2E_OWNER_PASSWORD;
+const missing = [
+  "NEXT_PUBLIC_SUPABASE_URL",
+  "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+  "SUPABASE_SERVICE_ROLE_KEY",
+].filter((key) => !env[key]);
+if (missing.length || !email || !password) {
+  const required = missing.concat(
+    !email ? ["E2E_OWNER_EMAIL"] : [],
+    !password ? ["E2E_OWNER_PASSWORD"] : [],
+  );
+  console.error(`Missing required test configuration: ${required.join(", ")}`);
+  process.exit(1);
+}
+
 const { createClient } = await import("@supabase/supabase-js");
 
 const storeId = "2ff51421-26bd-4ac0-9fe6-54dda3de2fc2";
@@ -64,9 +85,6 @@ if (sale?.id) {
 }
 
 // Owner RLS test
-const email = process.env.E2E_OWNER_EMAIL || "test.owner@wazo.africa";
-const password = process.env.E2E_OWNER_PASSWORD || "TestOwner2026!";
-
 const anon = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const { data: auth, error: authErr } = await anon.auth.signInWithPassword({ email, password });
 console.log("\n=== Owner session test (test account) ===");

@@ -45,12 +45,20 @@ async function fetchJson(url) {
 
 async function testSalesApi(env) {
   console.log("\n▶ API ventes (owner test)");
-  const email = process.env.E2E_OWNER_EMAIL || "test.owner@wazo.africa";
-  const password = process.env.E2E_OWNER_PASSWORD || "TestOwner2026!";
+  const email = process.env.E2E_OWNER_EMAIL?.trim();
+  const password = process.env.E2E_OWNER_PASSWORD;
+  if (!email || !password) {
+    console.log("[!!] définir E2E_OWNER_EMAIL et E2E_OWNER_PASSWORD (aucun compte par défaut)");
+    return false;
+  }
+  if (process.env.ALLOW_PRODUCTION_TEST_MUTATIONS !== "true") {
+    console.log("[!!] test de vente production refusé; définir ALLOW_PRODUCTION_TEST_MUTATIONS=true après vérification du compte de test");
+    return false;
+  }
   const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) {
-    console.log("[skip] clés Supabase manquantes");
+  if (!supabaseUrl || !anonKey || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.log("[!!] clés Supabase nécessaires au test manquantes");
     return false;
   }
 

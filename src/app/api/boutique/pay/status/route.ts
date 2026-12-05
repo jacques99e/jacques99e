@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { confirmPaydunyaInvoice, extractPaydunyaInvoiceToken, getPaymentMode } from "@/lib/paydunya";
-import { allowIp } from "@/lib/rate-limit";
 import { notifyStoreSubscribers } from "@/lib/push-server";
 import { fulfillPendingSalePayment, type SaleCheckoutPayload } from "@/lib/sale-payment";
 import { createServiceSupabase } from "@/lib/supabase/server";
@@ -31,13 +30,6 @@ function publicView(
  * Ne révèle rien d'une autre boutique.
  */
 export async function GET(request: NextRequest) {
-  if (!(await allowIp(request, "boutique-pay-status", 40, 60 * 1000))) {
-    return NextResponse.json(
-      { success: false, error: "Trop de requêtes. Réessayez plus tard." },
-      { status: 429 }
-    );
-  }
-
   const tx = request.nextUrl.searchParams.get("tx")?.trim() || "";
   const slug = (request.nextUrl.searchParams.get("slug") || "").trim().toLowerCase();
   const cancelled = request.nextUrl.searchParams.get("status") === "cancelled";

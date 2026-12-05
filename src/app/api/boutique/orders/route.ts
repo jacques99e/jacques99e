@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkStoreAccess, requireAuthContext } from "@/lib/api-auth";
 import { isCloudUuid } from "@/lib/cloud-uuid";
-import { allowIp } from "@/lib/rate-limit";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { notifyStoreSubscribers } from "@/lib/push-server";
 
@@ -15,13 +14,6 @@ function clip(value: string, max: number): string {
 }
 
 export async function POST(request: Request) {
-  if (!(await allowIp(request, "boutique-orders", 12, 60 * 60 * 1000))) {
-    return NextResponse.json(
-      { success: false, error: "Trop de commandes. Réessayez plus tard." },
-      { status: 429 }
-    );
-  }
-
   let body: {
     storeId?: string;
     productId?: string;
