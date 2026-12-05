@@ -324,6 +324,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: resolved.error }, { status: resolved.status });
     }
 
+    const ownerAccess = await checkStoreAccess(
+      auth.serviceSupabase,
+      auth.userId,
+      resolved.storeId,
+      "owner"
+    );
+    if (!ownerAccess.ok) {
+      return NextResponse.json(
+        { success: false, error: ownerAccess.error },
+        { status: ownerAccess.status }
+      );
+    }
+
     const now = new Date().toISOString();
     const billingDb = await createServiceSupabase();
     const existing = await getOrCreateSubscription(billingDb, resolved.storeId);

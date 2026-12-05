@@ -1,14 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { createServerSupabase } from "./supabase/server";
 
 const supabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co";
 const supabaseAnonKey =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key";
 
-export type StoreAccessLevel = "read" | "write";
+export type StoreAccessLevel = "read" | "write" | "owner";
 
 export interface AuthContext {
   userId: string;
@@ -79,6 +79,10 @@ export async function checkStoreAccess(
   }
   if (ownerStore) {
     return { ok: true };
+  }
+
+  if (access === "owner") {
+    return { ok: false, status: 403, error: "Seul le proprietaire peut effectuer cette action." };
   }
 
   const { data: membership, error: memberError } = await serviceSupabase
