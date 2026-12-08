@@ -74,7 +74,7 @@ async function getOrCreateSubscription(
     .insert({
       store_id: storeId,
       plan: "starter",
-      status: "trial",
+      status: "active",
       trial_start: trialStart,
       trial_days: 14,
       updated_at: now,

@@ -279,7 +279,9 @@ export default function BillingPage() {
             {currentStatus === "trial"
               ? `Essai gratuit (${trialDaysLeft} jour(s) restant(s))`
               : currentStatus === "active"
-                ? `Actif jusqu'au ${subscription.current_period_end ?? "-"}`
+                ? currentPlan === "starter"
+                  ? "Actif sans expiration"
+                  : `Actif jusqu'au ${subscription.current_period_end ?? "-"}`
                 : "Expiré — repassez au PRO pour débloquer tout"}
           </p>
           <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">

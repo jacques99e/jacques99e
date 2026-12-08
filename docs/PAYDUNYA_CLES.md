@@ -1,4 +1,4 @@
-# Coller les cles PayDunya TEST (sans erreur)
+# Configurer les cles PayDunya TEST et production
 
 ## Ou les trouver
 
@@ -30,6 +30,7 @@ PAYMENT_PROVIDER=paydunya
 - `PAYMENT_SECRET_KEY=**************************` → **FAUX** (etoiles, pas la vraie cle)
 - Master Key = 64 chiffres seulement → **FAUX** pour PayDunya
 - Copier la cle **Production** alors que `PAYMENT_MODE=test` → utiliser les cles **TEST**
+- `This account has been blocked` → le compte marchand est bloque par PayDunya. Contactez leur support pour le faire debloquer; remplacer les cles TEST ne corrigera pas ce blocage.
 
 ## Apres collage
 

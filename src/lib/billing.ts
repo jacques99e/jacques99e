@@ -70,6 +70,8 @@ export function todayISO(): string {
 }
 
 export function normalizeBillingStatus(subscription: BillingSubscription): BillingStatus {
+  if (subscription.plan === "starter") return "active";
+
   const today = todayISO();
   if (subscription.status === "trial") {
     const trialEnd = addDays(subscription.trial_start, subscription.trial_days);

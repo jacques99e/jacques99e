@@ -3,7 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 export const maxDuration = 60;
 import { checkStoreAccess, requireAuthContext } from "@/lib/api-auth";
 import { type BillingPlanId } from "@/lib/billing";
-import { paydunyaCheckoutUrl, paydunyaProviderMessage } from "@/lib/paydunya-checkout";
+import {
+  paydunyaCheckoutUrl,
+  paydunyaProviderMessage,
+  paydunyaTroubleshootingHint,
+} from "@/lib/paydunya-checkout";
 import {
   getPaymentMode,
   getPaydunyaCheckoutCreateUrl,
@@ -225,8 +229,7 @@ export async function POST(request: NextRequest) {
             success: false,
             error: providerMessage,
             response_code: data.response_code,
-            paydunya_help:
-              "Verifiez vos 3 cles TEST PayDunya (Master, Private, Token) dans Integration API.",
+            paydunya_help: paydunyaTroubleshootingHint(mode, providerMessage),
           },
           { status: 402 }
         );
