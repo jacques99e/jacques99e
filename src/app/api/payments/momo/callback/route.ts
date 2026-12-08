@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { addDays } from "@/lib/billing";
+import { confirmCinetPayPayment } from "@/lib/cinetpay";
 import { confirmPaydunyaInvoice, extractPaydunyaInvoiceToken, getPaymentMode } from "@/lib/paydunya";
 import { secretsEqual } from "@/lib/secret-compare";
 import { createServiceSupabase } from "@/lib/supabase/server";
@@ -101,41 +102,10 @@ async function paymentConfirmed(
     return confirm.ok;
   }
   if (provider === "cinetpay") {
-    const apikey = process.env.PAYMENT_API_KEY?.trim();
-    const siteId = process.env.CINETPAY_SITE_ID?.trim();
     const transactionId =
       extractTransactionId(payload, null) ||
       extractTransactionId((storedPayload || {}) as Record<string, unknown>, null);
-    if (!apikey || !siteId || !transactionId) return false;
-
-    try {
-      const response = await fetch("https://api-checkout.cinetpay.com/v2/payment/check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          apikey,
-          site_id: siteId,
-          transaction_id: transactionId,
-        }),
-        signal: AbortSignal.timeout(15_000),
-      });
-      const result = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-      const code = String(result.code ?? "");
-      const data =
-        result.data && typeof result.data === "object"
-          ? (result.data as Record<string, unknown>)
-          : {};
-      const status = String(
-        result.status ?? data.status ?? result.message ?? ""
-      ).toLowerCase();
-      return (
-        response.ok &&
-        (code === "00" || code === "201") &&
-        ["accepted", "success", "succeeded", "completed", "paid", "ok"].includes(status)
-      );
-    } catch {
-      return false;
-    }
+    return transactionId ? confirmCinetPayPayment(transactionId) : false;
   }
   // Sans facture confirmée par PayDunya, un status=success envoyé par l'appelant ne compte pas.
   if (isProductionLike() && getPaymentMode() !== "simulate") {

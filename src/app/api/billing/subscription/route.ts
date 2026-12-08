@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { checkStoreAccess, requireAuthContext } from "@/lib/api-auth";
+import { confirmCinetPayPayment } from "@/lib/cinetpay";
 import {
   PLAN_LIMITS,
   addDays,
@@ -188,7 +189,9 @@ async function reconcileByTransaction(
   const mode = getPaymentMode();
   let shouldActivate = false;
 
-  if (hasPaydunyaCredentials() && mode !== "simulate") {
+  if (payment.provider === "cinetpay" && mode !== "simulate") {
+    shouldActivate = await confirmCinetPayPayment(txId);
+  } else if (hasPaydunyaCredentials() && mode !== "simulate") {
     const payload = (payment.payload ?? {}) as Record<string, unknown>;
     const token =
       invoiceToken?.trim() ||

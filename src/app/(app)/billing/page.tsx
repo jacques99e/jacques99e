@@ -6,6 +6,7 @@ import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
 import { paydunyaCheckoutUrl } from "@/lib/paydunya-checkout";
+import { cinetpayCheckoutUrl } from "@/lib/cinetpay-checkout";
 import {
   PLAN_LIMITS,
   getTrialDaysLeft,
@@ -145,6 +146,7 @@ export default function BillingPage() {
         paydunya_help?: string;
         checkout_url?: string;
         payment_environment?: string;
+        payment_provider?: string;
       };
       try {
         data = (await response.json()) as typeof data;
@@ -164,7 +166,10 @@ export default function BillingPage() {
         await loadSubscription();
         return;
       }
-      const checkout = paydunyaCheckoutUrl(data.checkout_url);
+      const checkout =
+        data.payment_provider === "cinetpay"
+          ? cinetpayCheckoutUrl(data.checkout_url)
+          : paydunyaCheckoutUrl(data.checkout_url);
       if (checkout) {
         trackMetaProCheckout(id);
         setNotice("Redirection vers le paiement Mobile Money...");

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { addDays } from "@/lib/billing";
+import { confirmCinetPayPayment } from "@/lib/cinetpay";
 import { authorizeCron } from "@/lib/cron-auth";
 import { confirmPaydunyaInvoice, extractPaydunyaInvoiceToken, getPaymentMode } from "@/lib/paydunya";
 import { notifyStoreSubscribers } from "@/lib/push-server";
@@ -75,7 +76,7 @@ export async function GET(request: Request) {
 
   const { data: bills } = await db
     .from("billing_payments")
-    .select("id,store_id,plan,provider,payload,created_at")
+    .select("id,store_id,plan,provider,provider_tx_id,payload,created_at")
     .eq("status", "pending")
     .gte("created_at", since)
     .limit(40);
@@ -86,30 +87,33 @@ export async function GET(request: Request) {
         ? (payment.payload as Record<string, unknown>)
         : {};
     const token = extractPaydunyaInvoiceToken(stored);
-    if (token) {
-      const confirm = await confirmPaydunyaInvoice(token, mode);
-      if (confirm.ok) {
-        const paidAt = new Date().toISOString();
-        await db
-          .from("billing_payments")
-          .update({ status: "succeeded", updated_at: paidAt })
-          .eq("id", payment.id);
-        const periodEnd = addDays(paidAt.slice(0, 10), 30);
-        await db.from("billing_subscriptions").upsert(
-          {
-            store_id: payment.store_id,
-            plan: payment.plan,
-            status: "active",
-            current_period_end: periodEnd,
-            last_payment_at: paidAt,
-            provider: payment.provider,
-            updated_at: paidAt,
-          },
-          { onConflict: "store_id" }
-        );
-        billingOk += 1;
-        continue;
-      }
+    const confirmed =
+      payment.provider === "cinetpay"
+        ? await confirmCinetPayPayment(payment.provider_tx_id)
+        : token
+          ? (await confirmPaydunyaInvoice(token, mode)).ok
+          : false;
+    if (confirmed) {
+      const paidAt = new Date().toISOString();
+      await db
+        .from("billing_payments")
+        .update({ status: "succeeded", updated_at: paidAt })
+        .eq("id", payment.id);
+      const periodEnd = addDays(paidAt.slice(0, 10), 30);
+      await db.from("billing_subscriptions").upsert(
+        {
+          store_id: payment.store_id,
+          plan: payment.plan,
+          status: "active",
+          current_period_end: periodEnd,
+          last_payment_at: paidAt,
+          provider: payment.provider,
+          updated_at: paidAt,
+        },
+        { onConflict: "store_id" }
+      );
+      billingOk += 1;
+      continue;
     }
     const age = Date.now() - new Date(payment.created_at).getTime();
     if (age > STALE_MS) {

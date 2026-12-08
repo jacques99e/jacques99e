@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 export const maxDuration = 60;
 import { checkStoreAccess, requireAuthContext } from "@/lib/api-auth";
 import { type BillingPlanId } from "@/lib/billing";
+import { parseCinetPayCheckoutResponse } from "@/lib/cinetpay-checkout";
 import {
   paydunyaCheckoutUrl,
   paydunyaProviderMessage,
@@ -105,13 +106,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const markPaymentFailed = async (payload?: Record<string, unknown>) => {
+      const { error } = await billingDb
+        .from("billing_payments")
+        .update({
+          status: "failed",
+          ...(payload ? { payload } : {}),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("provider_tx_id", transactionId);
+      if (error) {
+        throw new Error(`Impossible de mettre à jour le statut du paiement: ${error.message}`);
+      }
+    };
+
     // Simulated payments must never create a pending or active entitlement.
     // Real activation is only permitted by a provider-verified callback.
     if (mode === "simulate" || !apiKey) {
-      await billingDb
-        .from("billing_payments")
-        .update({ status: "failed", updated_at: new Date().toISOString() })
-        .eq("provider_tx_id", transactionId);
+      await markPaymentFailed();
       return NextResponse.json(
         {
           success: false,
@@ -125,9 +137,11 @@ export async function POST(request: NextRequest) {
     if (provider === "paydunya") {
       const keyError = validatePaydunyaKeys();
       if (keyError) {
+        await markPaymentFailed();
         return NextResponse.json({ success: false, error: keyError }, { status: 400 });
       }
       if (!hasPaydunyaCredentials()) {
+        await markPaymentFailed();
         return NextResponse.json(
           {
             success: false,
@@ -147,6 +161,7 @@ export async function POST(request: NextRequest) {
       const isProd =
         process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
       if (isProd && !callbackSecret) {
+        await markPaymentFailed();
         return NextResponse.json(
           {
             success: false,
@@ -188,6 +203,7 @@ export async function POST(request: NextRequest) {
           }),
         });
       } catch (paydunyaErr) {
+        await markPaymentFailed();
         const paydunyaMsg =
           paydunyaErr instanceof Error && paydunyaErr.name === "AbortError"
             ? "PayDunya ne repond pas (delai depasse)."
@@ -203,22 +219,25 @@ export async function POST(request: NextRequest) {
         data = JSON.parse(rawBody) as Record<string, unknown>;
       } catch {
         const providerDown = rawBody.includes("Fatal error") || rawBody.includes("<html");
+        await markPaymentFailed({ source: "app", error: "invalid_provider_response" });
         const hint = providerDown
           ? "L'API PayDunya ne repond pas correctement (panne cote fournisseur). Reessayez plus tard ou contactez le support PayDunya."
           : "Reponse PayDunya illisible (pas du JSON).";
         return NextResponse.json({ success: false, error: hint }, { status: 502 });
       }
-      await billingDb
-        .from("billing_payments")
-        .update({ payload: payloadWithInvoiceToken(data), updated_at: new Date().toISOString() })
-        .eq("provider_tx_id", transactionId);
+      const providerPayload = payloadWithInvoiceToken({
+        source: "app",
+        phone: phone || null,
+        ...data,
+      });
 
       const checkoutLink =
         paydunyaCheckoutUrl(data.response_text) || paydunyaCheckoutUrl(data.url);
 
-      const paydunyaOk = data.response_code === "00" && Boolean(checkoutLink);
+      const paydunyaOk = res.ok && data.response_code === "00" && Boolean(checkoutLink);
 
       if (!paydunyaOk) {
+        await markPaymentFailed(providerPayload);
         const providerMessage = paydunyaProviderMessage(
           data.response_text,
           paydunyaProviderMessage(data.description, "PayDunya a refuse la creation de la facture.")
@@ -235,10 +254,23 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      const { error: saveProviderResponseError } = await billingDb
+        .from("billing_payments")
+        .update({ payload: providerPayload, updated_at: new Date().toISOString() })
+        .eq("provider_tx_id", transactionId);
+      if (saveProviderResponseError) {
+        await markPaymentFailed(providerPayload);
+        return NextResponse.json(
+          { success: false, error: "Impossible d'enregistrer la réponse PayDunya." },
+          { status: 500 }
+        );
+      }
+
       return NextResponse.json({
         success: true,
         transaction_id: transactionId,
         status: "pending",
+        payment_provider: "paydunya",
         payment_environment: mode === "live" ? "paydunya_live" : "paydunya_test",
         checkout_url: checkoutLink,
         token: data.token,
@@ -252,6 +284,7 @@ export async function POST(request: NextRequest) {
       const isProd =
         process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
       if (isProd && !callbackSecret) {
+        await markPaymentFailed();
         return NextResponse.json(
           {
             success: false,
@@ -261,6 +294,7 @@ export async function POST(request: NextRequest) {
         );
       }
       if (!process.env.CINETPAY_SITE_ID) {
+        await markPaymentFailed();
         return NextResponse.json(
           { success: false, error: "CINETPAY_SITE_ID manquant." },
           { status: 400 }
@@ -289,11 +323,12 @@ export async function POST(request: NextRequest) {
             currency: "XOF",
             description: `Wazo - ${method}`,
             notify_url: `${appUrl}/api/payments/momo/callback?${callbackQuery.toString()}`,
-            return_url: `${appUrl}/sales`,
+            return_url: `${appUrl}/billing?tx=${transactionId}`,
             channels: "ALL",
           }),
         });
       } catch (cinetError) {
+        await markPaymentFailed();
         const message =
           cinetError instanceof Error && cinetError.name === "AbortError"
             ? "CinetPay ne répond pas (délai dépassé)."
@@ -303,19 +338,52 @@ export async function POST(request: NextRequest) {
         clearTimeout(cinetTimeout);
       }
 
-      const data = (await cinetResponse.json().catch(() => ({}))) as Record<string, unknown>;
-      await billingDb
+      let data: Record<string, unknown>;
+      try {
+        const parsed = await cinetResponse.json();
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("Réponse CinetPay invalide.");
+        }
+        data = parsed as Record<string, unknown>;
+      } catch {
+        await markPaymentFailed();
+        return NextResponse.json(
+          { success: false, error: "Réponse CinetPay illisible." },
+          { status: 502 }
+        );
+      }
+      const result = parseCinetPayCheckoutResponse(cinetResponse.ok, data);
+      const { error: saveCinetPayResponseError } = await billingDb
         .from("billing_payments")
-        .update({ payload: data, updated_at: new Date().toISOString() })
+        .update({
+          payload: { source: "app", phone: phone || null, ...data },
+          ...(result.ok ? {} : { status: "failed" }),
+          updated_at: new Date().toISOString(),
+        })
         .eq("provider_tx_id", transactionId);
+      if (saveCinetPayResponseError) {
+        await markPaymentFailed({ source: "app", error: "failed_to_store_provider_response" });
+        return NextResponse.json(
+          { success: false, error: "Impossible d'enregistrer la réponse CinetPay." },
+          { status: 500 }
+        );
+      }
+      if (!result.ok) {
+        return NextResponse.json(
+          { success: false, transaction_id: transactionId, error: result.error },
+          { status: 402 }
+        );
+      }
       return NextResponse.json({
-        success: data.code === "201",
+        success: true,
         transaction_id: transactionId,
         status: "pending",
-        ...data,
+        checkout_url: result.checkoutUrl,
+        payment_provider: "cinetpay",
       });
     }
 
+    await markPaymentFailed();
     return NextResponse.json({ success: false, error: "Fournisseur de paiement inconnu." }, { status: 400 });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Erreur lors du paiement.";
