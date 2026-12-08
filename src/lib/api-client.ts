@@ -2,6 +2,13 @@ import { supabase } from "@/lib/supabase/client";
 
 const API_TIMEOUT_MS = 45_000;
 
+export class ApiTransportError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ApiTransportError";
+  }
+}
+
 function resolveApiUrl(input: string): string {
   if (input.startsWith("http://") || input.startsWith("https://")) {
     return input;
@@ -50,13 +57,13 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
       });
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") {
-        throw new Error(
+        throw new ApiTransportError(
           "La requete a expire. Verifiez votre connexion internet puis reessayez."
         );
       }
       const msg = e instanceof Error ? e.message.toLowerCase() : "";
       if (msg.includes("failed to fetch") || msg.includes("network")) {
-        throw new Error(
+        throw new ApiTransportError(
           "Connexion impossible. Verifiez internet, desactivez un bloqueur de pub, ou reconnectez-vous."
         );
       }
@@ -69,16 +76,11 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
   let response = await run();
 
   if (response.status === 401) {
-    try {
-      await supabase.auth.refreshSession();
-      const refreshed = await readAccessToken();
-      if (refreshed) {
-        headers.set("Authorization", `Bearer ${refreshed}`);
-      }
-    } catch {
-      // refresh optional — Bearer from getSession may still work
+    const { data, error } = await supabase.auth.refreshSession();
+    if (!error && data.session?.access_token) {
+      headers.set("Authorization", `Bearer ${data.session.access_token}`);
+      response = await run();
     }
-    response = await run();
   }
 
   return response;

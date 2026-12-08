@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api-client";
+import { ApiTransportError, apiFetch } from "@/lib/api-client";
 import { db, localStore } from "@/lib/db";
 import { fetchCloudProducts } from "@/lib/product-cloud";
 import { isProductUuid } from "@/lib/product-db-map";
@@ -115,12 +115,6 @@ export async function saveProduct(
     _pendingSync: true,
   };
 
-  if (db) {
-    if (legacyId && legacyId !== id) await db.products.delete(legacyId);
-    await db.products.put(record);
-  }
-  upsertLegacyProduct(record);
-
   if (navigator.onLine) {
     try {
       const saved = await persistProductViaApi(storeId, {
@@ -134,33 +128,29 @@ export async function saveProduct(
       }
       upsertLegacyProduct(saved);
       return saved;
-    } catch {
-      await enqueueSync({
-        entity_type: "product",
-        entity_id: id,
-        action: hasServerId ? "update" : "create",
-        payload: record as unknown as Record<string, unknown>,
-      });
-      void syncAll(storeId);
-      return record;
+    } catch (error) {
+      if (!(error instanceof ApiTransportError)) throw error;
     }
   }
 
+  if (db) {
+    if (legacyId && legacyId !== id) await db.products.delete(legacyId);
+    await db.products.put(record);
+  }
+  upsertLegacyProduct(record);
   await enqueueSync({
     entity_type: "product",
     entity_id: id,
     action: hasServerId ? "update" : "create",
     payload: record as unknown as Record<string, unknown>,
   });
+  if (navigator.onLine) void syncAll(storeId);
 
   return record;
 }
 
 export async function deleteProduct(id: string, storeId?: string) {
   const resolvedStoreId = storeId ?? (typeof window !== "undefined" ? localStore.get()?.id : undefined);
-
-  if (db) await db.products.delete(id);
-  removeLegacyProduct(id);
 
   if (navigator.onLine && isProductUuid(id) && resolvedStoreId) {
     const response = await apiFetch("/api/products", {
@@ -172,6 +162,8 @@ export async function deleteProduct(id: string, storeId?: string) {
     if (!response.ok || !payload.success) {
       throw new Error(payload.error || "Impossible de supprimer le produit en ligne.");
     }
+    if (db) await db.products.delete(id);
+    removeLegacyProduct(id);
     if (db) {
       const pending = await db.syncQueue
         .where("entity_type")
@@ -185,6 +177,8 @@ export async function deleteProduct(id: string, storeId?: string) {
     return;
   }
 
+  if (db) await db.products.delete(id);
+  removeLegacyProduct(id);
   await enqueueSync({
     entity_type: "product",
     entity_id: id,

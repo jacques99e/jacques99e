@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Sparkles, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api-client";
@@ -145,7 +146,21 @@ export function ProductPhotoAiButton({
           Choisissez d’abord une photo via Galerie ou Caméra.
         </p>
       ) : null}
-      {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
+      {error ? (
+        <p className="mt-1 text-xs text-red-600">
+          {error}{" "}
+          {/session expir|reconnecter/i.test(error) ? (
+            <Link
+              href="/login"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold underline"
+            >
+              Se reconnecter
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
       {hint && !error ? (
         <p className="mt-1 text-xs text-green-700">{hint}</p>
       ) : null}

@@ -33,6 +33,8 @@ export default function AddProductPage() {
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string>("");
   const [whatsappPitch, setWhatsappPitch] = useState("");
   const { user } = useAuth();
+  const sessionExpired = /session expir|reconnecter/i.test(error);
+  const billingIssue = /limite|abonnement/i.test(error);
 
   useEffect(() => {
     const loadBilling = async () => {
@@ -237,7 +239,16 @@ export default function AddProductPage() {
           {error ? (
             <p className="text-xs text-red-600">
               {error}{" "}
-              {/limite|abonnement|expir/i.test(error) ? (
+              {sessionExpired ? (
+                <Link
+                  href="/login"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold underline"
+                >
+                  Se reconnecter
+                </Link>
+              ) : billingIssue ? (
                 <Link href={billingUpgradeHref(billing)} className="font-semibold underline">
                   Payer maintenant
                 </Link>
