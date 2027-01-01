@@ -8,7 +8,7 @@ Dernière revue : décembre 2026.
 |-----------|--------|------------|
 | Données boutique (CRUD) | billing, team, push, logistics, education, health, blockchain, reports, sms | `requireAuthContext()` + `checkStoreAccess()` |
 | Crons | `/api/cron/*` | `Authorization: Bearer CRON_SECRET` |
-| Callback paiement | `/api/payments/momo/callback` | `PAYMENT_CALLBACK_SECRET` **obligatoire en prod** (header ou query) |
+| Callback paiement | `/api/payments/momo/callback` | Confirmation serveur-à-serveur auprès du fournisseur; aucun secret partagé dans l’URL. `x-callback-secret` n’est accepté qu’en en-tête pour les appels opérateur autorisés. |
 | Upload media | `/api/media/upload` | Auth + MIME sniff + taille max bucket |
 | Portails publics | `/api/education/public/*`, `/api/logistics/public/*`, `/api/blockchain/public/*` | Accès limité par code/hash (intentionnel) |
 | Vérification certificat | `/api/education/certificates/verify/[token]` | Lecture publique par token (intentionnel) |
@@ -59,6 +59,7 @@ Ces endpoints ne exposent que les données prévues pour un usage public (pas de
 5. Ne pas committer `.env.vercel.*` (gitignorés) — rotater toute clé si exposée.
 6. Activer Cloudflare Turnstile sur la Landing et l'app installable + CAPTCHA Auth Supabase.
 7. Ne jamais committer d'identifiants de test : les scripts lisent `TEST_PASSWORD` / `E2E_OWNER_PASSWORD` depuis l'environnement. Tout mot de passe ayant figuré dans l'historique Git public doit être tourné.
+8. Ne jamais ajouter `PAYMENT_CALLBACK_SECRET` à une URL ou à un paramètre de callback. Les callbacks fournisseurs doivent être rapprochés d’un paiement en attente puis confirmés par l’API du fournisseur avant toute activation ou livraison.
 
 ## Test manuel rapide
 

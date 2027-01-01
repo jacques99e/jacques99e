@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { addDays } from "@/lib/billing";
 import { confirmCinetPayPayment } from "@/lib/cinetpay";
 import { confirmPaydunyaInvoice, extractPaydunyaInvoiceToken, getPaymentMode } from "@/lib/paydunya";
-import { secretsEqual } from "@/lib/secret-compare";
+import { checkPaymentCallbackSecret } from "@/lib/payment-callback-auth";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { notifyStoreSubscribers } from "@/lib/push-server";
 import { fulfillPendingSalePayment, type SaleCheckoutPayload } from "@/lib/sale-payment";
@@ -14,30 +14,35 @@ function isProductionLike(): boolean {
   );
 }
 
-function assertCallbackSecret(request: NextRequest): NextResponse | null {
+function checkCallbackAuthorization(
+  request: NextRequest
+): { error: NextResponse | null; authenticated: boolean } {
   const callbackSecret = process.env.PAYMENT_CALLBACK_SECRET?.trim();
   if (!callbackSecret) {
     if (isProductionLike()) {
       console.error("[payments/callback] PAYMENT_CALLBACK_SECRET manquant en production");
-      return NextResponse.json(
-        { success: false, error: "Callback paiement non configure." },
-        { status: 503 }
-      );
+      return {
+        error: NextResponse.json(
+          { success: false, error: "Callback paiement non configure." },
+          { status: 503 }
+        ),
+        authenticated: false,
+      };
     }
-    return null;
+    return { error: null, authenticated: false };
   }
 
-  const headerSecret = request.headers.get("x-callback-secret");
-  const querySecret = request.nextUrl.searchParams.get("secret");
-  const validHeader = secretsEqual(headerSecret, callbackSecret);
-  const validQuery = secretsEqual(querySecret, callbackSecret);
-  if (!validHeader && !validQuery) {
-    return NextResponse.json(
-      { success: false, error: "Signature callback invalide." },
-      { status: 401 }
-    );
+  const result = checkPaymentCallbackSecret(request.headers, callbackSecret);
+  if (result.provided && !result.authenticated) {
+    return {
+      error: NextResponse.json(
+        { success: false, error: "Signature callback invalide." },
+        { status: 401 }
+      ),
+      authenticated: false,
+    };
   }
-  return null;
+  return { error: null, authenticated: result.authenticated };
 }
 
 function extractInvoiceToken(payload: Record<string, unknown>): string | null {
@@ -108,7 +113,7 @@ async function paymentConfirmed(
     return transactionId ? confirmCinetPayPayment(transactionId) : false;
   }
   // Sans facture confirmée par PayDunya, un status=success envoyé par l'appelant ne compte pas.
-  if (isProductionLike() && getPaymentMode() !== "simulate") {
+  if (isProductionLike()) {
     return false;
   }
   return isSuccessfulPayment(payload);
@@ -117,7 +122,8 @@ async function paymentConfirmed(
 async function handleSaleCallback(
   serviceSupabase: Awaited<ReturnType<typeof createServiceSupabase>>,
   txId: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  authenticated: boolean
 ) {
   const { data: payment, error } = await serviceSupabase
     .from("sale_payments")
@@ -142,6 +148,14 @@ async function handleSaleCallback(
       status
     );
     if (!explicitFail) {
+      return NextResponse.json({
+        success: true,
+        kind: "sale",
+        transaction_id: txId,
+        status: "pending",
+      });
+    }
+    if (!authenticated) {
       return NextResponse.json({
         success: true,
         kind: "sale",
@@ -219,8 +233,8 @@ async function handleSaleCallback(
 
 async function handleCallback(request: NextRequest, payload: Record<string, unknown>) {
   try {
-    const authError = assertCallbackSecret(request);
-    if (authError) return authError;
+    const authorization = checkCallbackAuthorization(request);
+    if (authorization.error) return authorization.error;
 
     const fallbackTx = request.nextUrl.searchParams.get("tx");
     const kind = request.nextUrl.searchParams.get("kind");
@@ -233,10 +247,20 @@ async function handleCallback(request: NextRequest, payload: Record<string, unkn
     const preferSale = kind === "sale" || txId.startsWith("SALE-");
 
     if (preferSale) {
-      const saleResult = await handleSaleCallback(serviceSupabase, txId, payload);
+      const saleResult = await handleSaleCallback(
+        serviceSupabase,
+        txId,
+        payload,
+        authorization.authenticated
+      );
       if (saleResult) return saleResult;
     } else {
-      const saleResult = await handleSaleCallback(serviceSupabase, txId, payload);
+      const saleResult = await handleSaleCallback(
+        serviceSupabase,
+        txId,
+        payload,
+        authorization.authenticated
+      );
       if (saleResult) return saleResult;
     }
 
@@ -247,7 +271,10 @@ async function handleCallback(request: NextRequest, payload: Record<string, unkn
       .maybeSingle();
 
     if (paymentError || !payment) {
-      return NextResponse.json({ success: false, error: "Paiement inconnu." }, { status: 404 });
+      return NextResponse.json(
+        { success: false, error: "Callback non vérifié." },
+        { status: authorization.authenticated ? 404 : 401 }
+      );
     }
 
     const stored =
@@ -262,7 +289,7 @@ async function handleCallback(request: NextRequest, payload: Record<string, unkn
       const explicitFail = ["failed", "cancelled", "canceled", "error", "rejected"].includes(
         status
       );
-      if (!explicitFail) {
+      if (!explicitFail || !authorization.authenticated) {
         return NextResponse.json({
           success: true,
           kind: "billing",
@@ -322,7 +349,7 @@ export async function GET(request: NextRequest) {
 
   const payload: Record<string, unknown> = {};
   for (const [key, value] of params.entries()) {
-    payload[key] = value;
+    if (key !== "secret") payload[key] = value;
   }
   return handleCallback(request, payload);
 }

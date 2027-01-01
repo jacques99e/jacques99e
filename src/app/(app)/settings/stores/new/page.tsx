@@ -35,6 +35,7 @@ export default function NewStorePage() {
   const [effectivePlan, setEffectivePlan] = useState<BillingPlanId>("starter");
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
+  const [countryCode, setCountryCode] = useState<"TG" | "BJ" | "">("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -69,6 +70,7 @@ export default function NewStorePage() {
           name: name.trim(),
           slug: slug.trim() || slugify(name),
           phone: user.phone,
+          country_code: countryCode || null,
         }),
       });
       const data = (await res.json()) as {
@@ -130,6 +132,20 @@ export default function NewStorePage() {
             <Label>URL publique</Label>
             <p className="mb-1 text-xs text-gray-500">wazo.digital/boutique/{slug || "..."}</p>
             <Input value={slug} onChange={(e) => setSlug(slugify(e.target.value))} required />
+          </div>
+          <div>
+            <Label htmlFor="store-country">Pays de la boutique</Label>
+            <select
+              id="store-country"
+              required
+              value={countryCode}
+              onChange={(e) => setCountryCode(e.target.value as "TG" | "BJ" | "")}
+              className="mt-2 h-11 w-full rounded-lg border bg-white px-3 text-sm dark:bg-gray-900"
+            >
+              <option value="" disabled>Choisir un pays</option>
+              <option value="TG">Togo</option>
+              <option value="BJ">Bénin</option>
+            </select>
           </div>
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           <Button type="submit" className="w-full" disabled={submitting}>

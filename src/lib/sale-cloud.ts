@@ -16,8 +16,29 @@ export interface SaleItemCloudPayload {
   subtotal: number;
 }
 
+type SaleStockRpcClient = {
+  rpc(
+    functionName: string,
+    args: { p_sale_id: string }
+  ): PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
+};
+
 function formatError(error: { message: string; code?: string }): string {
   return error.code ? `${error.message} (${error.code})` : error.message;
+}
+
+export async function applySaleStockOnce(
+  supabase: SaleStockRpcClient,
+  saleId: string
+): Promise<{ applied: boolean } | { error: string }> {
+  const { data, error } = await supabase.rpc("apply_sale_stock_once", {
+    p_sale_id: saleId,
+  });
+  if (error) return { error: formatError(error) };
+  if (typeof data !== "boolean") {
+    return { error: "Réponse invalide lors de la mise à jour du stock." };
+  }
+  return { applied: data };
 }
 
 /** Insert or update a sale by store + external_local_id (works with partial or full unique index). */

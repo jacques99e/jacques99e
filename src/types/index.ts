@@ -47,6 +47,7 @@ export interface Store {
   cover_url?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  country_code?: "TG" | "BJ" | null;
   is_public: boolean;
   modules?: string[];
   created_at?: string;

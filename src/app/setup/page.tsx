@@ -37,6 +37,7 @@ export default function SetupPage() {
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
+  const [countryCode, setCountryCode] = useState<"TG" | "BJ" | "">("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -205,6 +206,7 @@ export default function SetupPage() {
         description: null,
         phone,
         whatsapp: phone,
+        country_code: countryCode || null,
         logo_url: null,
         is_public: true,
       };
@@ -255,6 +257,7 @@ export default function SetupPage() {
             name,
             slug: finalSlug,
             phone,
+            country_code: countryCode || null,
             modules,
           }),
         });
@@ -376,6 +379,25 @@ export default function SetupPage() {
             />
             <p className="mt-1 text-xs text-gray-500">
               Pour les commandes clients et notre accompagnement.
+            </p>
+          </div>
+          <div>
+            <Label className="text-base" htmlFor="pilot-country">
+              Pays de la boutique
+            </Label>
+            <select
+              id="pilot-country"
+              required
+              value={countryCode}
+              onChange={(e) => setCountryCode(e.target.value as "TG" | "BJ" | "")}
+              className="mt-2 h-14 w-full rounded-lg border border-gray-200 bg-white px-3 text-base dark:border-gray-700 dark:bg-gray-900"
+            >
+              <option value="" disabled>Choisir un pays</option>
+              <option value="TG">Togo</option>
+              <option value="BJ">Bénin</option>
+            </select>
+            <p className="mt-1 text-xs text-gray-500">
+              Cette information sert au suivi agrégé du pilote Togo–Bénin.
             </p>
           </div>
           {selectedModules.includes("commerce") ? (

@@ -12,6 +12,7 @@ import {
 } from "@/lib/local-sales";
 import { readLocalProducts } from "@/lib/local-products";
 import {
+  applySaleStockOnce,
   replaceSaleItems,
   saleItemProductId,
   upsertSaleByExternalId,
@@ -185,6 +186,12 @@ export async function pushSalesToCloud(
         );
         if ("error" in itemsResult) {
           errors.push(`Lignes vente ${sale.id.slice(0, 12)}: ${itemsResult.error}`);
+          continue;
+        }
+        const stockResult = await applySaleStockOnce(supabase, cloudId);
+        if ("error" in stockResult) {
+          errors.push(`Stock vente ${sale.id.slice(0, 12)}: ${stockResult.error}`);
+          continue;
         }
       }
     }

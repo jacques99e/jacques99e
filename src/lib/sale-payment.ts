@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyJacquesFirstBoutiqueSale } from "@/lib/first-sale-alert";
-import { replaceSaleItems, saleItemProductId, upsertSaleByExternalId } from "@/lib/sale-cloud";
+import {
+  applySaleStockOnce,
+  replaceSaleItems,
+  saleItemProductId,
+  upsertSaleByExternalId,
+} from "@/lib/sale-cloud";
 
 export type SaleCheckoutItem = {
   product_id: string;
@@ -87,24 +92,8 @@ export async function fulfillPendingSalePayment(
   );
   if ("error" in itemsResult) return { error: itemsResult.error };
 
-  for (const i of salePayload.items) {
-    const productId = saleItemProductId(i.product_id);
-    if (!productId) continue;
-    const qty = Number(i.quantity ?? 1);
-    const { data: product } = await supabase
-      .from("products")
-      .select("stock")
-      .eq("id", productId)
-      .eq("store_id", storeId)
-      .maybeSingle();
-    if (product) {
-      await supabase
-        .from("products")
-        .update({ stock: Math.max(0, Number(product.stock) - qty) })
-        .eq("id", productId)
-        .eq("store_id", storeId);
-    }
-  }
+  const stockResult = await applySaleStockOnce(supabase, result.id);
+  if ("error" in stockResult) return { error: stockResult.error };
 
   const now = new Date().toISOString();
   await supabase

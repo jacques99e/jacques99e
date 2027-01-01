@@ -3,6 +3,8 @@ import { rowToProduct } from "@/lib/product-db-map";
 import { supabase } from "@/lib/supabase/client";
 import type { Product } from "@/types";
 
+export { mergeCloudProductsPreservingPending } from "./product-cloud-merge";
+
 /** Lecture cloud uniquement — ne modifie pas Dexie ni localStorage. */
 export async function fetchCloudProducts(storeId: string): Promise<Product[] | null> {
   if (!navigator.onLine) return null;

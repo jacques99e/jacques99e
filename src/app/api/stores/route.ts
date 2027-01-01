@@ -35,11 +35,20 @@ export async function POST(request: NextRequest) {
       slug?: string;
       phone?: string;
       modules?: string[];
+      country_code?: string | null;
     };
 
     const name = body.name?.trim();
     if (!name) {
       return NextResponse.json({ success: false, error: "Nom de boutique requis." }, { status: 400 });
+    }
+
+    const countryCode = body.country_code?.trim().toUpperCase() || null;
+    if (countryCode && countryCode !== "TG" && countryCode !== "BJ") {
+      return NextResponse.json(
+        { success: false, error: "Pays pilote invalide." },
+        { status: 400 }
+      );
     }
 
     const access = await getOwnerStoreAccess(auth.serviceSupabase, auth.userId);
@@ -57,7 +66,12 @@ export async function POST(request: NextRequest) {
 
     const baseSlug = slugify(body.slug?.trim() || name);
     let candidateSlug = baseSlug;
-    let savedStore: { id: string; name: string; slug: string } | null = null;
+    let savedStore: {
+      id: string;
+      name: string;
+      slug: string;
+      country_code: "TG" | "BJ" | null;
+    } | null = null;
 
     for (let attempt = 0; attempt < 6; attempt++) {
       const { data, error } = await auth.serviceSupabase
@@ -68,9 +82,10 @@ export async function POST(request: NextRequest) {
           slug: candidateSlug,
           phone: body.phone?.trim() || null,
           whatsapp: body.phone?.trim() || null,
+          country_code: countryCode,
           is_public: true,
         })
-        .select("id, name, slug")
+        .select("id, name, slug, country_code")
         .single();
 
       if (!error && data) {

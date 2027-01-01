@@ -2,7 +2,12 @@ import { db } from "@/lib/db";
 import { appendLocalSale, readLocalSales, writeLocalSales } from "@/lib/local-sales";
 import { supabase } from "@/lib/supabase/client";
 import { enqueueSync, generateLocalId } from "@/lib/sync";
-import { replaceSaleItems, saleItemProductId, upsertSaleByExternalId } from "@/lib/sale-cloud";
+import {
+  applySaleStockOnce,
+  replaceSaleItems,
+  saleItemProductId,
+  upsertSaleByExternalId,
+} from "@/lib/sale-cloud";
 import type { CartItem, PaymentMethod, Sale, SaleItem } from "@/types";
 
 export async function completeSale(
@@ -106,18 +111,8 @@ export async function completeSale(
       );
 
       if (!("error" in itemsResult)) {
-        for (const c of cart) {
-          if (!c.product.id.startsWith("local-") && !c.product.id.startsWith("sale-")) {
-            await supabase
-              .from("products")
-              .update({
-                stock: Math.max(0, c.product.stock_quantity - c.quantity),
-              })
-              .eq("id", c.product.id)
-              .eq("store_id", storeId);
-          }
-        }
-
+        const stockResult = await applySaleStockOnce(supabase, result.id);
+        if ("error" in stockResult) return sale;
         sale.id = result.id;
         sale._pendingSync = false;
         if (db) await db.sales.put(sale);

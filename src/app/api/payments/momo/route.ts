@@ -157,10 +157,9 @@ export async function POST(request: NextRequest) {
         /\/$/,
         ""
       );
-      const callbackSecret = process.env.PAYMENT_CALLBACK_SECRET?.trim() ?? "";
       const isProd =
         process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
-      if (isProd && !callbackSecret) {
+      if (isProd && !process.env.PAYMENT_CALLBACK_SECRET?.trim()) {
         await markPaymentFailed();
         return NextResponse.json(
           {
@@ -172,9 +171,6 @@ export async function POST(request: NextRequest) {
         );
       }
       const callbackQuery = new URLSearchParams({ tx: transactionId });
-      if (callbackSecret) {
-        callbackQuery.set("secret", callbackSecret);
-      }
       const callbackUrl = `${appUrl}/api/payments/momo/callback?${callbackQuery.toString()}`;
       const paydunyaController = new AbortController();
       const paydunyaTimeout = setTimeout(() => paydunyaController.abort(), 12_000);
@@ -280,10 +276,9 @@ export async function POST(request: NextRequest) {
 
     // CinetPay alternative
     if (provider === "cinetpay") {
-      const callbackSecret = process.env.PAYMENT_CALLBACK_SECRET?.trim() ?? "";
       const isProd =
         process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
-      if (isProd && !callbackSecret) {
+      if (isProd && !process.env.PAYMENT_CALLBACK_SECRET?.trim()) {
         await markPaymentFailed();
         return NextResponse.json(
           {
@@ -306,7 +301,6 @@ export async function POST(request: NextRequest) {
         ""
       );
       const callbackQuery = new URLSearchParams({ tx: transactionId });
-      if (callbackSecret) callbackQuery.set("secret", callbackSecret);
       const cinetController = new AbortController();
       const cinetTimeout = setTimeout(() => cinetController.abort(), 12_000);
       let cinetResponse: Response;

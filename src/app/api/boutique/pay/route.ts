@@ -215,8 +215,7 @@ export async function POST(request: Request) {
     /\/$/,
     ""
   );
-  const callbackSecret = process.env.PAYMENT_CALLBACK_SECRET?.trim() ?? "";
-  if (isProd && !callbackSecret) {
+  if (isProd && !process.env.PAYMENT_CALLBACK_SECRET?.trim()) {
     return NextResponse.json(
       { success: false, error: "Paiement Mobile Money non configuré." },
       { status: 503 }
@@ -224,7 +223,6 @@ export async function POST(request: Request) {
   }
 
   const callbackQuery = new URLSearchParams({ tx: transactionId, kind: "sale" });
-  if (callbackSecret) callbackQuery.set("secret", callbackSecret);
   const callbackUrl = `${appUrl}/api/payments/momo/callback?${callbackQuery.toString()}`;
   const returnBase = `${appUrl}/boutique/${slug}/paiement?tx=${encodeURIComponent(transactionId)}`;
 

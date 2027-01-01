@@ -44,7 +44,7 @@ Après chaque push sur `master`, Vercel redéploie automatiquement.
 | `NEXT_PUBLIC_LANDING_URL` | Oui → `https://wazo-digital.com` |
 | `PAYMENT_MODE` | `live` pour abonnements réels |
 | `PAYMENT_API_KEY`, `PAYMENT_SECRET_KEY`, `PAYMENT_TOKEN` | Oui si PayDunya live |
-| `PAYMENT_CALLBACK_SECRET` | Recommandé |
+| `PAYMENT_CALLBACK_SECRET` | Oui si des paiements sont activés en production |
 | `CRON_SECRET` | Oui (crons Vercel) |
 | `SMS_SIMULATE` | `false` pour SMS métier réels |
 | `AT_*` | Si SMS Africa's Talking live |
@@ -76,7 +76,9 @@ Projet : `gfqmmdihubcpvouidpkc`
 - **CAPTCHA Auth** : si activé, définir `NEXT_PUBLIC_TURNSTILE_SITE_KEY` sur Landing et App; autoriser `wazo-digital.com` et `app.wazo-digital.com` dans le widget Turnstile. La CSP de l’app autorise `challenges.cloudflare.com` pour les scripts et iframes.
 
 ### Migrations SQL
-L'historique local et celui de production ont été rapprochés : les 32 migrations présentes dans le dépôt sont enregistrées comme appliquées. Les anciennes migrations `001` … `023` restent sous leurs identifiants historiques; les migrations récentes utilisent leurs versions horodatées. Pour toute nouvelle migration, créer un identifiant unique avec le CLI puis vérifier `supabase migration list --remote` avant déploiement. Ne pas réexécuter manuellement les anciennes migrations sur la base de production.
+L'historique local et celui de production ont été rapprochés : les 32 migrations précédentes sont enregistrées comme appliquées. Les anciennes migrations `001` … `023` restent sous leurs identifiants historiques; les migrations récentes utilisent leurs versions horodatées. Les migrations locales `20270101151000_store_country_code.sql` et `20270101151100_sale_stock_deduction_once.sql` ne sont pas encore appliquées à la production. Après revue, comparer `supabase migration list --remote` et appliquer uniquement les migrations nouvelles approuvées. Ne pas réexécuter manuellement les anciennes migrations sur la base de production.
+
+La première migration ajoute le pays Togo/Bénin utilisé pour l'agrégation du pilote. La seconde fournit une déduction de stock idempotente via RPC accessible au seul `service_role`; son backfill marque les ventes historiques synchronisées pour éviter une seconde déduction lors d'une reprise.
 
 Tables critiques : `profiles`, `stores`, `billing_subscriptions`, `billing_payments`.
 
@@ -89,12 +91,12 @@ Tables critiques : `profiles`, `stores`, `billing_subscriptions`, `billing_payme
    ```
    https://app.wazo-digital.com/api/payments/momo/callback
    ```
-3. En-tête optionnel : `x-callback-secret` = valeur de `PAYMENT_CALLBACK_SECRET`
+3. Ne placez jamais `PAYMENT_CALLBACK_SECRET` dans l’URL de callback. Le callback doit confirmer la facture auprès de PayDunya à partir du paiement en attente; l’en-tête `x-callback-secret` est réservé aux appels opérateur autorisés.
 4. Vérifier la protection du callback (contrôle sans écriture) :
    ```
    GET https://app.wazo-digital.com/api/payments/momo/callback?tx=READINESS-PROBE
    ```
-   → HTTP `401` sans signature; le moniteur production contrôle ce refus. Ne mettez jamais le secret dans l’URL ou les logs.
+   → le probe ne correspond à aucun paiement et doit être refusé sans mutation. Ne mettez jamais le secret dans l’URL ou les logs.
 5. Test utilisateur : connexion → **Abonnement** → **Payer ce plan**
 
 ---
@@ -156,8 +158,10 @@ Voir `docs/TEST-ACCOUNTS.md` :
 
 ## 9. Lancement recommandé
 
-**Phase 1 — Maintenant** : vitrine, inscription gratuite, app, boutiques publiques.
+**Priorité produit** : petits commerces au Togo et au Bénin; mesurer d’abord l’activation (boutique → produit → première vente) avant d’étendre le message commercial aux autres modules.
 
-**Phase 2 — Après 1 paiement test** : promotion plans PRO / BUSINESS.
+**Phase 1 — Maintenant** : vitrine, inscription gratuite, app, boutiques publiques et pilotes commerce.
+
+**Phase 2 — Après validation supervisée d’un paiement de bout en bout** : promotion des plans PRO / BUSINESS.
 
 **Phase 3 — Optionnel** : SMS transactionnels (Africa's Talking live), Google Maps, météo.

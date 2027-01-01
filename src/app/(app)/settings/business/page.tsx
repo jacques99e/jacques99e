@@ -35,6 +35,7 @@ export default function BusinessSettingsPage() {
     whatsapp: string;
     logo_url: string;
     cover_url: string;
+    country_code: "TG" | "BJ" | "";
   } | null>(null);
 
   useEffect(() => {
@@ -52,6 +53,7 @@ export default function BusinessSettingsPage() {
             whatsapp: cached.whatsapp || "",
             logo_url: cached.logo_url || "",
             cover_url: cached.cover_url || "",
+            country_code: cached.country_code || "",
           });
         }
         return;
@@ -59,7 +61,7 @@ export default function BusinessSettingsPage() {
 
       const { data, error } = await supabase
         .from("stores")
-        .select("id, name, description, phone, whatsapp, logo_url, cover_url")
+        .select("id, name, description, phone, whatsapp, logo_url, cover_url, country_code")
         .eq("id", cached.id)
         .eq("owner_id", user.id)
         .maybeSingle();
@@ -74,6 +76,7 @@ export default function BusinessSettingsPage() {
         whatsapp: store.whatsapp || "",
         logo_url: store.logo_url || "",
         cover_url: store.cover_url || "",
+        country_code: store.country_code || "",
       });
     };
 
@@ -171,6 +174,7 @@ export default function BusinessSettingsPage() {
         whatsapp,
         logo_url: storeIdentity.logo_url.trim() || null,
         cover_url: storeIdentity.cover_url.trim() || null,
+        country_code: storeIdentity.country_code || null,
       };
       const { data, error } = await supabase
         .from("stores")
@@ -227,6 +231,27 @@ export default function BusinessSettingsPage() {
                     setStoreIdentity((prev) => (prev ? { ...prev, phone: e.target.value } : prev))
                   }
                 />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500" htmlFor="business-country">
+                  Pays de la boutique (facultatif)
+                </label>
+                <select
+                  id="business-country"
+                  value={storeIdentity.country_code}
+                  onChange={(e) =>
+                    setStoreIdentity((prev) =>
+                      prev
+                        ? { ...prev, country_code: e.target.value as "TG" | "BJ" | "" }
+                        : prev
+                    )
+                  }
+                  className="mt-1 h-11 w-full rounded-lg border px-3 text-sm dark:bg-gray-900"
+                >
+                  <option value="">Non renseigné</option>
+                  <option value="TG">Togo</option>
+                  <option value="BJ">Bénin</option>
+                </select>
               </div>
               <div>
                 <label className="block text-xs text-gray-500">WhatsApp (obligatoire pour la boutique)</label>

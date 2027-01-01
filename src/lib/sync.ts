@@ -2,12 +2,20 @@ import { v4 as uuidv4 } from "uuid";
 import { apiFetch } from "@/lib/api-client";
 import { supabase } from "@/lib/supabase/client";
 import { db } from "@/lib/db";
-import { fetchCloudProducts } from "@/lib/product-cloud";
+import {
+  fetchCloudProducts,
+  mergeCloudProductsPreservingPending,
+} from "@/lib/product-cloud";
 import { mirrorProductsToLegacyCatalog } from "@/lib/product-legacy-mirror";
 import { isProductUuid, productToRow, rowToProduct } from "@/lib/product-db-map";
 import type { Product, Sale, SyncQueueItem, DeliveryStatus } from "@/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { replaceSaleItems, saleItemProductId, upsertSaleByExternalId } from "@/lib/sale-cloud";
+import {
+  applySaleStockOnce,
+  replaceSaleItems,
+  saleItemProductId,
+  upsertSaleByExternalId,
+} from "@/lib/sale-cloud";
 import { validateSalePayload } from "@/lib/sale-validation";
 
 export async function enqueueSync(item: Omit<SyncQueueItem, "id" | "created_at">) {
@@ -45,10 +53,16 @@ export async function syncAll(storeId: string): Promise<{ synced: number; errors
   // Pull latest from server
   const cloud = await fetchCloudProducts(storeId);
   if (cloud && db) {
-    await db.products.where("store_id").equals(storeId).delete();
-    if (cloud.length > 0) {
-      await db.products.bulkPut(cloud.map((p) => ({ ...p, _pendingSync: false })));
-    }
+    await db.transaction("rw", db.products, async () => {
+      const pending = await db.products
+        .where("store_id")
+        .equals(storeId)
+        .filter((product) => Boolean(product._pendingSync))
+        .toArray();
+      const merged = mergeCloudProductsPreservingPending(cloud, pending);
+      await db.products.where("store_id").equals(storeId).delete();
+      if (merged.length) await db.products.bulkPut(merged);
+    });
     mirrorProductsToLegacyCatalog(cloud);
   }
 
@@ -183,23 +197,9 @@ async function syncSale(
     if ("error" in itemsResult) throw new Error(itemsResult.error);
   }
 
-  // Update stock on server
-  for (const i of payload.items || []) {
-    if (!i.product_id || !isProductUuid(String(i.product_id))) continue;
-
-    const { data: product } = await supabase
-      .from("products")
-      .select("stock")
-      .eq("id", i.product_id)
-      .single();
-
-    if (product) {
-      await supabase
-        .from("products")
-        .update({ stock: Math.max(0, Number(product.stock) - i.quantity) })
-        .eq("id", i.product_id)
-        .eq("store_id", storeId);
-    }
+  if (payload.items?.length) {
+    const stockResult = await applySaleStockOnce(supabase, sale.id);
+    if ("error" in stockResult) throw new Error(stockResult.error);
   }
 
   if (payload._localId) {

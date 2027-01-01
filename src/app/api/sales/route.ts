@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkStoreAccess, requireAuthContext } from "@/lib/api-auth";
-import { replaceSaleItems, saleItemProductId, upsertSaleByExternalId } from "@/lib/sale-cloud";
+import {
+  applySaleStockOnce,
+  replaceSaleItems,
+  saleItemProductId,
+  upsertSaleByExternalId,
+} from "@/lib/sale-cloud";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { validateSalePayload } from "@/lib/sale-validation";
 
@@ -145,23 +150,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: itemsResult.error }, { status: 500 });
       }
 
-      for (const i of items) {
-        const productId = saleItemProductId(i.product_id ?? undefined);
-        if (!productId) continue;
-        const qty = Number(i.quantity ?? 1);
-        const { data: product } = await service
-          .from("products")
-          .select("stock")
-          .eq("id", productId)
-          .eq("store_id", storeId)
-          .maybeSingle();
-        if (product) {
-          await service
-            .from("products")
-            .update({ stock: Math.max(0, Number(product.stock) - qty) })
-            .eq("id", productId)
-            .eq("store_id", storeId);
-        }
+      const stockResult = await applySaleStockOnce(service, result.id);
+      if ("error" in stockResult) {
+        return NextResponse.json(
+          { success: false, error: stockResult.error },
+          { status: 500 }
+        );
       }
     }
 
