@@ -1,6 +1,6 @@
 # Audit sécurité API — Wazo Digital
 
-Dernière revue : juillet 2026.
+Dernière revue : décembre 2026.
 
 ## Résumé
 
@@ -24,7 +24,7 @@ Toutes les routes ci-dessous refusent les requêtes sans utilisateur connecté (
 - `/api/reports/settings`, `/api/reports/test`
 - `/api/sms/status`, `/api/sms/test`
 - `/api/logistics/deliveries`, `/api/logistics/notify-sms`
-- `/api/education/courses`, `/api/education/invite-sms`, `/api/education/certificates/issue`
+- `/api/education/courses`, `/api/education/invite-sms`
 - `/api/health/prescriptions`, `/api/health/appointments/remind-sms`
 - `/api/blockchain/assets`
 - `/api/payments/momo` (initiation paiement)
@@ -46,6 +46,7 @@ Les invitations équipe (`POST /api/team/members`) sont réservées au **propri�
 - **Logistique** : suivi colis par code public.
 - **Blockchain** : preuve traçabilité par hash.
 - **Certificats** : vérification QR sans compte.
+- **Émission de certificat** (`/api/education/certificates/issue`) : accessible sans session uniquement avec le code d'invitation du cours **et** le jeton d'accès de l'inscription (sinon session + accès boutique requis).
 
 Ces endpoints ne exposent que les données prévues pour un usage public (pas de liste globale).
 
@@ -56,7 +57,8 @@ Ces endpoints ne exposent que les données prévues pour un usage public (pas de
 3. Ne jamais exposer `SUPABASE_SERVICE_ROLE_KEY` côté client.
 4. Désactiver « Confirm email » uniquement pour les environnements de test.
 5. Ne pas committer `.env.vercel.*` (gitignorés) — rotater toute clé si exposée.
-6. Activer Cloudflare Turnstile sur la Landing + CAPTCHA Auth Supabase.
+6. Activer Cloudflare Turnstile sur la Landing et l'app installable + CAPTCHA Auth Supabase.
+7. Ne jamais committer d'identifiants de test : les scripts lisent `TEST_PASSWORD` / `E2E_OWNER_PASSWORD` depuis l'environnement. Tout mot de passe ayant figuré dans l'historique Git public doit être tourné.
 
 ## Test manuel rapide
 

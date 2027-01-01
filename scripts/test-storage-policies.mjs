@@ -25,8 +25,12 @@ function loadEnvFile(filePath) {
 const env = loadEnvFile(path.join(ROOT, ".env.local"));
 const SUPA = env.NEXT_PUBLIC_SUPABASE_URL;
 const ANON = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const email = process.env.TEST_EMAIL || "test.owner@wazo.africa";
-const password = process.env.TEST_PASSWORD || "TestOwner2026!";
+const email = process.env.TEST_EMAIL;
+const password = process.env.TEST_PASSWORD;
+if (!email || !password) {
+  console.error("Définissez TEST_EMAIL et TEST_PASSWORD.");
+  process.exit(1);
+}
 
 if (!SUPA || !ANON) {
   console.error("Clés Supabase manquantes");

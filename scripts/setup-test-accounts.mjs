@@ -43,16 +43,25 @@ if (!supabaseUrl || !anonKey) {
   process.exit(1);
 }
 
+const ownerPassword = process.env.TEST_OWNER_PASSWORD;
+const employeePassword = process.env.TEST_EMPLOYEE_PASSWORD;
+if (!ownerPassword || !employeePassword) {
+  console.error(
+    "Définissez TEST_OWNER_PASSWORD et TEST_EMPLOYEE_PASSWORD (aucun mot de passe par défaut n'est stocké dans le dépôt)."
+  );
+  process.exit(1);
+}
+
 const ACCOUNTS = {
   owner: {
     email: "test.owner@wazo.africa",
-    password: "TestOwner2026!",
+    password: ownerPassword,
     phone: "+221770000001",
     full_name: "Test Propriétaire",
   },
   employee: {
     email: "test.employee@wazo.africa",
-    password: "TestEmployee2026!",
+    password: employeePassword,
     phone: "+221770000002",
     full_name: "Test Employé",
   },

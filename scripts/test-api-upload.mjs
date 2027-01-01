@@ -26,8 +26,12 @@ const env = loadEnvFile(path.join(ROOT, ".env.local"));
 const SUPA = env.NEXT_PUBLIC_SUPABASE_URL;
 const ANON = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const APP = (env.NEXT_PUBLIC_APP_URL || "https://app.wazo-digital.com").replace(/\/$/, "");
-const email = process.env.TEST_EMAIL || "test.owner@wazo.africa";
-const password = process.env.TEST_PASSWORD || "TestOwner2026!";
+const email = process.env.TEST_EMAIL;
+const password = process.env.TEST_PASSWORD;
+if (!email || !password) {
+  console.error("Définissez TEST_EMAIL et TEST_PASSWORD.");
+  process.exit(1);
+}
 
 const client = createClient(SUPA, ANON, { auth: { persistSession: false } });
 const { data: auth, error: authErr } = await client.auth.signInWithPassword({ email, password });

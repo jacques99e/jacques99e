@@ -9,6 +9,7 @@ import { isEmailNotConfirmedError } from "@/lib/email-confirm";
 import { getLandingRegisterUrl } from "@/lib/public-urls";
 import { captureCheckoutIntentFromLocation, postLoginHref } from "@/lib/modules/preference";
 import { isStandalonePwa } from "@/lib/pwa";
+import { Turnstile, isTurnstileEnabled } from "@/components/Turnstile";
 
 function GoogleIcon() {
   return (
@@ -46,6 +47,13 @@ export function LoginForm({ embedded = false }: { embedded?: boolean }) {
   const [confirmHint, setConfirmHint] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [standalone, setStandalone] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+
+  function resetCaptcha() {
+    setCaptchaToken(null);
+    setCaptchaResetKey((key) => key + 1);
+  }
 
   useEffect(() => {
     setStandalone(isStandalonePwa());
@@ -80,34 +88,50 @@ export function LoginForm({ embedded = false }: { embedded?: boolean }) {
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
+
+    if (isTurnstileEnabled() && !captchaToken) {
+      setErrorMessage("Validez le captcha avant de continuer.");
+      return;
+    }
+
     setIsLoading(true);
 
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
+        ...(captchaToken ? { options: { captchaToken } } : {}),
       });
 
       if (error) {
         if (isEmailNotConfirmedError(error.message)) {
-          setConfirmHint(true);
+          setConfirmHint(false);
           setErrorMessage("Confirmez d’abord le lien reçu par email.");
-          try {
-            await supabase.auth.resend({
-              type: "signup",
-              email: email.trim(),
-              options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
-            });
-          } catch {
-            // le message ci-dessus suffit
+          // Avec CAPTCHA activé, le jeton de connexion est à usage unique :
+          // le renvoi nécessiterait un nouveau challenge. On n’annonce donc
+          // « nouveau lien envoyé » que si le renvoi a réellement réussi.
+          if (!isTurnstileEnabled()) {
+            try {
+              const { error: resendError } = await supabase.auth.resend({
+                type: "signup",
+                email: email.trim(),
+                options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+              });
+              if (!resendError) setConfirmHint(true);
+            } catch {
+              // le message ci-dessus suffit
+            }
           }
+          resetCaptcha();
           return;
         }
+        resetCaptcha();
         setConfirmHint(false);
         setErrorMessage("Email ou mot de passe incorrect.");
         return;
       }
 
+      resetCaptcha();
       if (data.session?.user) {
         localAuth.saveSession(data.session.access_token, {
           id: data.session.user.id,
@@ -120,6 +144,7 @@ export function LoginForm({ embedded = false }: { embedded?: boolean }) {
         router.replace(next);
       }
     } catch {
+      resetCaptcha();
       setErrorMessage("Impossible de se connecter pour le moment.");
     } finally {
       setIsLoading(false);
@@ -130,14 +155,24 @@ export function LoginForm({ embedded = false }: { embedded?: boolean }) {
     event.preventDefault();
     setErrorMessage(null);
     setConfirmHint(false);
+
+    if (isTurnstileEnabled() && !captchaToken) {
+      setErrorMessage("Validez le captcha avant de continuer.");
+      return;
+    }
+
     setIsLoading(true);
     try {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
-        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          ...(captchaToken ? { captchaToken } : {}),
+        },
       });
       if (error) {
+        resetCaptcha();
         setErrorMessage("Impossible de créer le compte. Réessayez.");
         return;
       }
@@ -151,7 +186,9 @@ export function LoginForm({ embedded = false }: { embedded?: boolean }) {
       }
       setConfirmHint(true);
       setErrorMessage("Confirmez le lien reçu par email, puis reconnectez-vous ici.");
+      resetCaptcha();
     } catch {
+      resetCaptcha();
       setErrorMessage("Impossible de créer le compte pour le moment.");
     } finally {
       setIsLoading(false);
@@ -238,6 +275,10 @@ export function LoginForm({ embedded = false }: { embedded?: boolean }) {
                 {errorMessage}
                 {confirmHint ? " Un nouveau lien vient d’être envoyé — vérifiez aussi les spams." : ""}
               </p>
+            ) : null}
+
+            {isTurnstileEnabled() ? (
+              <Turnstile key={captchaResetKey} onToken={setCaptchaToken} />
             ) : null}
 
             <button

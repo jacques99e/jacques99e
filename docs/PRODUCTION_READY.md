@@ -38,6 +38,7 @@ Après chaque push sur `master`, Vercel redéploie automatiquement.
 |----------|-------------|
 | `NEXT_PUBLIC_SUPABASE_URL` | Oui |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Oui |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Oui si le CAPTCHA Supabase Auth est activé |
 | `SUPABASE_SERVICE_ROLE_KEY` | Oui (API serveur) |
 | `NEXT_PUBLIC_APP_URL` | Oui |
 | `NEXT_PUBLIC_LANDING_URL` | Oui → `https://wazo-digital.com` |
@@ -49,6 +50,8 @@ Après chaque push sur `master`, Vercel redéploie automatiquement.
 | `AT_*` | Si SMS Africa's Talking live |
 
 **Auth SMS abandonnée** — ne pas activer le hook Send SMS dans Supabase.
+
+**Rapport hebdomadaire** : la route `/api/cron/weekly-report` est appelée chaque heure le lundi par GitHub Actions (`.github/workflows/cron-weekly-report.yml`). Ajoutez le secret de dépôt `CRON_SECRET` (même valeur que sur Vercel).
 
 Sync PayDunya vers Vercel :
 ```powershell
@@ -70,9 +73,10 @@ Projet : `gfqmmdihubcpvouidpkc`
 - **Email** : activé
 - **Google** : activé (redirect URI Supabase dans Google Cloud)
 - **Phone** : **désactivé**
+- **CAPTCHA Auth** : si activé, définir `NEXT_PUBLIC_TURNSTILE_SITE_KEY` sur Landing et App; autoriser `wazo-digital.com` et `app.wazo-digital.com` dans le widget Turnstile. La CSP de l’app autorise `challenges.cloudflare.com` pour les scripts et iframes.
 
 ### Migrations SQL
-Appliquer dans l'ordre `supabase/migrations/001` … `012` (SQL Editor ou `supabase db push`).
+L'historique local et celui de production ont été rapprochés : les 32 migrations présentes dans le dépôt sont enregistrées comme appliquées. Les anciennes migrations `001` … `023` restent sous leurs identifiants historiques; les migrations récentes utilisent leurs versions horodatées. Pour toute nouvelle migration, créer un identifiant unique avec le CLI puis vérifier `supabase migration list --remote` avant déploiement. Ne pas réexécuter manuellement les anciennes migrations sur la base de production.
 
 Tables critiques : `profiles`, `stores`, `billing_subscriptions`, `billing_payments`.
 
@@ -86,11 +90,11 @@ Tables critiques : `profiles`, `stores`, `billing_subscriptions`, `billing_payme
    https://app.wazo-digital.com/api/payments/momo/callback
    ```
 3. En-tête optionnel : `x-callback-secret` = valeur de `PAYMENT_CALLBACK_SECRET`
-4. Test santé callback (avec secret) :
+4. Vérifier la protection du callback (contrôle sans écriture) :
    ```
-   GET https://app.wazo-digital.com/api/payments/momo/callback?secret=VOTRE_SECRET
+   GET https://app.wazo-digital.com/api/payments/momo/callback?tx=READINESS-PROBE
    ```
-   → `{ "success": true, "message": "Callback abonnement actif." }`
+   → HTTP `401` sans signature; le moniteur production contrôle ce refus. Ne mettez jamais le secret dans l’URL ou les logs.
 5. Test utilisateur : connexion → **Abonnement** → **Payer ce plan**
 
 ---
@@ -104,7 +108,7 @@ npm run test:e2e:smoke
 
 # Parcours authentifié complet (10 tests)
 $env:E2E_TEST_EMAIL="test.owner@wazo.africa"
-$env:E2E_TEST_PASSWORD="TestOwner2026!"
+$env:E2E_TEST_PASSWORD="<mot de passe du compte test, jamais commité>"
 npx playwright test --project=full-journey
 
 # Vérification production (URLs + health)
@@ -128,7 +132,7 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-production.ps1
 ## 7. Comptes test
 
 Voir `docs/TEST-ACCOUNTS.md` :
-- Propriétaire : `test.owner@wazo.africa` / `TestOwner2026!`
+- Propriétaire : `test.owner@wazo.africa` (mot de passe dans les secrets CI / gestionnaire)
 - Boutique test : `/boutique/boutique-test-roles-wazo`
 
 ---
@@ -140,12 +144,13 @@ Voir `docs/TEST-ACCOUNTS.md` :
 | Vitrine marketing | OK |
 | Auth email + Google | OK |
 | Auth SMS | Retirée |
-| App modules (commerce, etc.) | OK (E2E) |
+| App modules (commerce, etc.) | Pages smoke OK; scénarios authentifiés et mutations production non exécutés |
 | Vitrines boutiques | OK |
 | Portails publics | OK |
-| Paiements PayDunya | Config Vercel OK — test manuel requis |
+| Paiements PayDunya | Callback protégé en prod; clés provider, migrations billing et transaction réelle non validées. Garder PRO/BUSINESS en attente avant test supervisé. |
 | SMS métier | Dépend compte AT live |
-| Crons (rapport, alertes) | Configurés (`vercel.json`) |
+| Crons paiements / alertes push / indexation | Quotidiens (`vercel.json`, plan Hobby) |
+| Rapport hebdo email | GitHub Actions lundi (secret `CRON_SECRET`) |
 
 ---
 

@@ -51,7 +51,7 @@ Test-Url "Formation" "$app/formation"
 Test-Url "Trace" "$app/trace"
 Test-Url "Boutique test" "$app/boutique/boutique-test-roles-wazo"
 Test-Url "Health API" "$app/api/health"
-Test-Url "Login redirect" "$app/login" -OkStatus @(307,308,302,301)
+Test-Url "Login page" "$app/login"
 
 Write-Host ""
 Write-Host "--- Health JSON ---" -ForegroundColor Yellow

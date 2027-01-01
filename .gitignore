@@ -21,3 +21,5 @@ _*.js
 .vercel
 
 .vercel
+
+supabase/.temp/

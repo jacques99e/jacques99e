@@ -63,6 +63,20 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-vercel-payment-live.ps1
 3. Si `PAYMENT_MODE=live` + clés PayDunya OK → paiement Mobile Money réel
 4. Après succès → statut **Actif jusqu'au …**
 
+Précontrôles sans écriture (callback + lecture Supabase) :
+
+```powershell
+node scripts/e2e-momo-pro-payment.mjs --preflight-only=true
+```
+
+Cette commande ne crée aucune facture. Pour le test supervisé de 6 550 FCFA, créer ensuite une facture live sans lancer la surveillance :
+
+```powershell
+node scripts/e2e-momo-pro-payment.mjs --live-confirmed=true --create-only=true
+```
+
+Le script affiche un lien de paiement; ne le partagez qu'avec le payeur autorisé. Le paiement doit être confirmé manuellement sur la page PayDunya.
+
 ---
 
 ## Étape 9 — Vérification Supabase

@@ -23,7 +23,7 @@ async function checkHealth(name, url) {
     issues.push(`${name}: health KO (${res.status})`);
     return null;
   }
-  console.log(`[ok] ${name} v${body.version ?? "?"}`);
+  console.log(`[ok] ${name}${body.version ? ` v${body.version}` : ""}`);
   return body;
 }
 
@@ -92,6 +92,24 @@ async function checkCronGuard() {
   warnings.push(`cron: réponse inattendue ${res.status}`);
 }
 
+async function checkPaymentCallbackGuard() {
+  const tx = `READINESS-PROBE-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const res = await fetch(
+    `${APP_ORIGIN}/api/payments/momo/callback?tx=${encodeURIComponent(tx)}`,
+    { cache: "no-store" }
+  );
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    console.log("[ok] callback paiement protégé (401 sans signature)");
+    return;
+  }
+  if (res.status === 503) {
+    issues.push("paiement: PAYMENT_CALLBACK_SECRET absent en production");
+    return;
+  }
+  issues.push(`paiement: refus callback inattendu (${res.status})`);
+}
+
 async function checkPublicPages() {
   const landingPages = ["/", "/guide-pilote"];
   for (const p of landingPages) {
@@ -139,6 +157,7 @@ async function main() {
 
   await checkAppConfig(app);
   await checkCronGuard();
+  await checkPaymentCallbackGuard();
   await checkPublicPages();
 
   console.log("\n=== Résumé ===");

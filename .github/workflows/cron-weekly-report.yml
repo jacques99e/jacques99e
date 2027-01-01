@@ -1,0 +1,36 @@
+name: Weekly report cron
+
+# Le rapport hebdomadaire doit être tenté chaque heure pour respecter l'heure
+# choisie par chaque boutique. Les crons Vercel sont limités à une exécution
+# par jour sur le plan Hobby, donc on déclenche la route depuis GitHub Actions.
+# Prérequis : secret de dépôt CRON_SECRET (même valeur que sur Vercel).
+
+on:
+  schedule:
+    # Toutes les heures le lundi (UTC). La route ne traite que les boutiques
+    # dont le jour et l'heure configurés correspondent au moment de l'appel.
+    - cron: "0 * * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trigger:
+    name: Trigger /api/cron/weekly-report
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call weekly report endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ vars.APP_URL || 'https://app.wazo-digital.com' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::CRON_SECRET absent — rapport hebdomadaire non déclenché."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error \
+            --max-time 300 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$APP_URL/api/cron/weekly-report"

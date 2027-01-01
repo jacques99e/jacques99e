@@ -10,7 +10,12 @@ import { fileURLToPath } from "url";
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(SCRIPTS, "..");
-const LANDING = path.join(ROOT, "..", "Landing");
+const LANDING_CANDIDATES = [
+  path.resolve(ROOT, "..", "landing-jacques99e"),
+  path.resolve(ROOT, "..", "Landing"),
+];
+const LANDING =
+  LANDING_CANDIDATES.find((candidate) => fs.existsSync(candidate)) ?? LANDING_CANDIDATES[0];
 const APP = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://app.wazo-digital.com";
 const SITE = process.env.NEXT_PUBLIC_LANDING_URL?.trim() || "https://wazo-digital.com";
 
@@ -150,13 +155,17 @@ console.log(`=== Wazo Digital — production readiness ${new Date().toISOString(
 const env = loadEnv();
 const checks = [];
 
+const versionLabel = (body) => (body.version ? ` v${body.version}` : "");
+
 const landingHealth = await fetchJson(`${SITE}/api/health`);
 checks.push(landingHealth.ok && landingHealth.body.ok === true);
-console.log(landingHealth.ok ? `[ok] landing health v${landingHealth.body.version}` : `[!!] landing health`);
+console.log(
+  landingHealth.ok ? `[ok] landing health${versionLabel(landingHealth.body)}` : `[!!] landing health`
+);
 
 const appHealth = await fetchJson(`${APP}/api/health`);
 checks.push(appHealth.ok && appHealth.body.ok === true);
-console.log(appHealth.ok ? `[ok] app health v${appHealth.body.version}` : `[!!] app health`);
+console.log(appHealth.ok ? `[ok] app health${versionLabel(appHealth.body)}` : `[!!] app health`);
 if (appHealth.body.serviceRole === false) console.log("[!!] SUPABASE_SERVICE_ROLE_KEY manquant Vercel");
 if (appHealth.body.crons === false || appHealth.body.crons?.configured === false) {
   console.log("[!!] CRON_SECRET manquant Vercel");
@@ -183,7 +192,7 @@ const failed = checks.filter((c) => !c).length;
 if (failed === 0) {
   console.log("Prêt pour la production (vérifications automatiques OK).");
   console.log("\nActions manuelles restantes :");
-  console.log("  1. Migration 015 : ajoutez SUPABASE_DB_URL puis npm run audit:supabase (auto-fix RLS)");
+  console.log("  1. Lire les vérifications ignorées; tout test ou correctif en écriture exige ALLOW_PRODUCTION_TEST_MUTATIONS=true.");
   console.log("  2. GSC : Vérifier propriété + soumettre sitemap");
   console.log("  3. Recruter pilotes 2–5 : npm run pilot:prospects (Landing)");
 } else {

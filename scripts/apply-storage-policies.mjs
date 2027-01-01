@@ -59,8 +59,12 @@ async function policiesOk() {
 
   const admin = createClient(supabaseUrl, service, { auth: { persistSession: false } });
   const client = createClient(supabaseUrl, anon, { auth: { persistSession: false } });
-  const email = process.env.TEST_EMAIL || "test.owner@wazo.africa";
-  const password = process.env.TEST_PASSWORD || "TestOwner2026!";
+  const email = process.env.TEST_EMAIL;
+  const password = process.env.TEST_PASSWORD;
+  if (!email || !password) {
+    console.warn("[info] TEST_EMAIL / TEST_PASSWORD absents — vérification storage ignorée.");
+    return false;
+  }
 
   const { data: auth } = await client.auth.signInWithPassword({ email, password });
   if (!auth.session) return false;

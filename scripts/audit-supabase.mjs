@@ -91,6 +91,14 @@ const anon = ANON
 
 const issues = [];
 const fixes = [];
+const skipped = [];
+const ALLOW_PRODUCTION_TEST_MUTATIONS =
+  process.env.ALLOW_PRODUCTION_TEST_MUTATIONS === "true";
+
+function markSkipped(check) {
+  skipped.push(check);
+  console.log(`[skip] ${check}`);
+}
 
 async function checkBuckets() {
   const { data, error } = await admin.storage.listBuckets();
@@ -169,6 +177,11 @@ async function checkAnonRls() {
 }
 
 async function checkStorageUpload() {
+  if (!ALLOW_PRODUCTION_TEST_MUTATIONS) {
+    markSkipped("test d'upload/suppression Storage (définir ALLOW_PRODUCTION_TEST_MUTATIONS=true)");
+    return;
+  }
+
   const path = `audit/${Date.now()}.txt`;
   const buffer = Buffer.from("wazo-audit");
   const { error } = await admin.storage.from("product-images").upload(path, buffer, {
@@ -179,7 +192,11 @@ async function checkStorageUpload() {
     issues.push(`[storage] upload test échoué: ${error.message}`);
     return;
   }
-  await admin.storage.from("product-images").remove([path]);
+  const { error: removeError } = await admin.storage.from("product-images").remove([path]);
+  if (removeError) {
+    issues.push(`[storage] suppression du fichier de test échouée: ${removeError.message}`);
+    return;
+  }
   console.log("[ok] upload storage product-images (service role)");
 }
 
@@ -193,45 +210,6 @@ async function checkMigration013() {
     issues.push(`[migration] blockchain_assets: ${error.message}`);
   } else {
     console.log("[ok] migration 013 Celo (colonnes présentes)");
-  }
-}
-
-async function applyMigration014IfPossible() {
-  if (!DB_URL) return;
-
-  let postgres;
-  try {
-    postgres = (await import("postgres")).default;
-  } catch {
-    return;
-  }
-
-  const migrationPath = path.join(ROOT, "supabase/migrations/014_ensure_storage_buckets.sql");
-  if (!fs.existsSync(migrationPath)) return;
-
-  const sql = fs.readFileSync(migrationPath, "utf8");
-  const db = postgres(DB_URL, { max: 1 });
-  try {
-    const applied = await db`
-      SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '014'
-    `;
-    if (applied.length) {
-      console.log("[ok] migration 014 déjà appliquée");
-      return;
-    }
-
-    await db.unsafe(sql);
-    await db`
-      INSERT INTO supabase_migrations.schema_migrations (version)
-      VALUES ('014')
-      ON CONFLICT DO NOTHING
-    `;
-    fixes.push("migration 014 (buckets + politiques storage) appliquée");
-    console.log("[fixed] migration 014 appliquée");
-  } catch (e) {
-    issues.push(`[migration] 014: ${e.message}`);
-  } finally {
-    await db.end({ timeout: 5 });
   }
 }
 
@@ -258,6 +236,10 @@ async function applyMigration015IfPossible() {
       console.log("[ok] migration 015 déjà appliquée");
       return;
     }
+    if (!ALLOW_PRODUCTION_TEST_MUTATIONS) {
+      markSkipped("application migration 015 (définir ALLOW_PRODUCTION_TEST_MUTATIONS=true)");
+      return;
+    }
 
     await db.unsafe(sql);
     await db`
@@ -275,6 +257,11 @@ async function applyMigration015IfPossible() {
 }
 
 async function checkSalesCloudWrite() {
+  if (!ALLOW_PRODUCTION_TEST_MUTATIONS) {
+    markSkipped("test d'écriture/suppression d'une vente (définir ALLOW_PRODUCTION_TEST_MUTATIONS=true)");
+    return;
+  }
+
   const { data: store } = await admin
     .from("stores")
     .select("id")
@@ -303,13 +290,17 @@ async function checkSalesCloudWrite() {
     issues.push(`[sales] insert cloud: ${error.message}`);
     return;
   }
-  await admin.from("sales").delete().eq("id", row.id);
+  const { error: deleteError } = await admin.from("sales").delete().eq("id", row.id);
+  if (deleteError) {
+    issues.push(`[sales] suppression de la vente de test échouée: ${deleteError.message}`);
+    return;
+  }
   console.log("[ok] écriture ventes cloud (service role)");
 }
 
 async function checkStoragePoliciesSql() {
   if (!DB_URL) {
-    console.log("[skip] SUPABASE_DB_URL absent — audit SQL (RLS storage, migrations) ignoré");
+    markSkipped("audit SQL RLS/migrations (SUPABASE_DB_URL absent)");
     console.log("       Ajoutez SUPABASE_DB_URL dans .env.local pour audit complet.");
     return;
   }
@@ -330,19 +321,23 @@ async function checkStoragePoliciesSql() {
     const versions = new Set(migrations.map((r) => r.version));
     console.log(`[ok] ${versions.size} migrations appliquées`);
 
-    const localFiles = fs
-      .readdirSync(path.join(ROOT, "supabase/migrations"))
-      .filter((f) => f.endsWith(".sql"))
-      .map((f) => f.replace(/_.*$/, "").replace(/^(\d+)$/, "$1"));
     const localVersions = fs
       .readdirSync(path.join(ROOT, "supabase/migrations"))
       .filter((f) => f.endsWith(".sql"))
       .map((f) => f.split("_")[0]);
-
-    for (const v of localVersions) {
-      if (!versions.has(v)) {
-        issues.push(`[migration] Non appliquée en prod: ${v}`);
-      }
+    const duplicateVersions = localVersions.filter(
+      (version, index) => localVersions.indexOf(version) !== index
+    );
+    if (duplicateVersions.length) {
+      issues.push(
+        `[migration] Version locale dupliquée: ${[...new Set(duplicateVersions)].join(", ")}`
+      );
+    }
+    const unmatchedVersions = [...new Set(localVersions)].filter((version) => !versions.has(version));
+    if (unmatchedVersions.length) {
+      markSkipped(
+        "rapprochement des migrations locales avec l'historique Supabase (les identifiants locaux ne correspondent pas tous)"
+      );
     }
 
     const noRls = await db`
@@ -360,6 +355,31 @@ async function checkStoragePoliciesSql() {
     }
     if (noRls.length === 0) console.log("[ok] RLS activé sur toutes les tables public");
 
+    const moduleDrift = await db`
+      WITH module_sets AS (
+        SELECT s.id,
+          ARRAY(
+            SELECT DISTINCT module_id
+            FROM unnest(COALESCE(s.modules, ARRAY[]::text[])) AS module_id
+            ORDER BY module_id
+          ) AS store_modules,
+          COALESCE((
+            SELECT array_agg(sm.module_id ORDER BY sm.module_id)
+            FROM public.store_modules sm
+            WHERE sm.store_id = s.id AND sm.enabled
+          ), ARRAY['commerce']::text[]) AS enabled_modules
+        FROM public.stores s
+      )
+      SELECT count(*)::int AS mismatches
+      FROM module_sets
+      WHERE store_modules IS DISTINCT FROM enabled_modules
+    `;
+    if (moduleDrift[0].mismatches === 0) {
+      console.log("[ok] stores.modules aligné sur store_modules actif");
+    } else {
+      issues.push(`[modules] ${moduleDrift[0].mismatches} boutique(s) désynchronisée(s)`);
+    }
+
     const buckets = await db`
       SELECT id, public FROM storage.buckets ORDER BY id
     `;
@@ -368,30 +388,66 @@ async function checkStoragePoliciesSql() {
       if (!bucketIds.has(id)) issues.push(`[storage-db] Bucket absent en base: ${id}`);
     }
 
-    const productPolicies = await db`
-      SELECT policyname, cmd
+    const enrollmentDedupIndex = await db`
+      SELECT indexname
+      FROM pg_indexes
+      WHERE schemaname = 'public'
+        AND tablename = 'course_enrollments'
+        AND indexdef ILIKE '%CREATE UNIQUE INDEX%'
+        AND indexdef ILIKE '%(course_id, student_name_normalized)%'
+        AND indexdef ILIKE '%student_name_normalized IS NOT NULL%'
+    `;
+    if (enrollmentDedupIndex.length) {
+      console.log("[ok] index unique cours + nom apprenant normalisé présent");
+    } else {
+      issues.push("[migration] 018 index unique des inscriptions par cours et nom normalisé absent");
+    }
+
+    const imagePolicies = await db`
+      SELECT policyname, cmd, qual, with_check
       FROM pg_policies
       WHERE schemaname = 'storage' AND tablename = 'objects'
-        AND policyname IN (
-          'Authenticated upload images',
-          'Public read images',
-          'Owners delete images'
+        AND (
+          (cmd = 'SELECT' AND qual ILIKE '%product-images%')
+          OR policyname IN ('Owners delete images', 'Owners update images')
+          OR cmd = 'INSERT'
         )
     `;
-    const cmds = new Set(productPolicies.map((p) => p.cmd));
-    for (const cmd of ["INSERT", "SELECT", "DELETE"]) {
-      if (![...productPolicies].some((p) => p.cmd === cmd && p.policyname.includes("images"))) {
-        if (cmd === "INSERT" && !cmds.has("INSERT")) {
-          issues.push("[storage-policy] Politique INSERT manquante pour product-images");
-        }
-      }
+    const publicImageRead = imagePolicies.some(
+      (policy) => policy.cmd === "SELECT" && policy.qual?.toLowerCase().includes("product-images")
+    );
+    const ownerImageDelete = imagePolicies.some(
+      (policy) => policy.policyname === "Owners delete images" && policy.cmd === "DELETE"
+    );
+    const ownerImageUpdate = imagePolicies.some(
+      (policy) => policy.policyname === "Owners update images" && policy.cmd === "UPDATE"
+    );
+    const unexpectedStorageInsert = imagePolicies.some(
+      (policy) =>
+        policy.cmd === "INSERT" &&
+        !(
+          policy.policyname === "auth_upload_course_own" &&
+          policy.with_check?.toLowerCase().includes("course-media") &&
+          policy.with_check?.toLowerCase().includes("auth.uid")
+        )
+    );
+
+    if (!publicImageRead) {
+      issues.push("[storage-policy] Lecture publique product-images manquante");
     }
-    if (productPolicies.length >= 3) {
-      console.log("[ok] politiques storage product-images présentes");
+    if (!ownerImageDelete) {
+      issues.push("[storage-policy] Politique de suppression propriétaire product-images manquante");
+    }
+    if (!ownerImageUpdate) {
+      issues.push("[storage-policy] Politique de mise à jour propriétaire product-images manquante");
+    }
+    if (unexpectedStorageInsert) {
+      issues.push("[storage-policy] Politique INSERT Storage inattendue pour le modèle server-only");
     } else {
-      issues.push(
-        `[storage-policy] Politiques product-images incomplètes (${productPolicies.length}/3 attendues)`
-      );
+      console.log("[ok] upload product-images réservé à l'API serveur");
+    }
+    if (publicImageRead && ownerImageDelete && ownerImageUpdate) {
+      console.log("[ok] politiques de lecture et gestion propriétaire product-images présentes");
     }
 
     const securityDefinerNoPath = await db`
@@ -424,7 +480,6 @@ async function main() {
   await checkAnonRls();
   await checkStorageUpload();
   await checkMigration013();
-  await applyMigration014IfPossible();
   await applyMigration015IfPossible();
   await checkSalesCloudWrite();
   await checkStoragePoliciesSql();
@@ -435,11 +490,20 @@ async function main() {
     for (const f of fixes) console.log(`  + ${f}`);
   }
   if (issues.length === 0) {
+    if (skipped.length) {
+      console.log(`\nAudit incomplet — ${skipped.length} vérification(s) non exécutée(s):`);
+      for (const check of skipped) console.log(`  - ${check}`);
+      process.exit(1);
+    }
     console.log("Aucun problème détecté.");
     return;
   }
   console.log(`${issues.length} problème(s):\n`);
   for (const i of issues) console.log(`  - ${i}`);
+  if (skipped.length) {
+    console.log(`\nVérifications non exécutées (${skipped.length}):`);
+    for (const check of skipped) console.log(`  - ${check}`);
+  }
 
   process.exit(1);
 }

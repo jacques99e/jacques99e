@@ -15,10 +15,11 @@ Plateforme SaaS modulaire mobile-first pour digitaliser les activités en Afriqu
 
 ## Stack
 
-- Next.js 15 (App Router), TypeScript, TailwindCSS, shadcn/ui
+- Next.js 16 (App Router), TypeScript, TailwindCSS, shadcn/ui
 - Supabase (Auth email + Google via Landing, PostgreSQL, Storage, Realtime)
+- Cloudflare Turnstile (CAPTCHA Supabase Auth, optionnel via `NEXT_PUBLIC_TURNSTILE_SITE_KEY`)
 - Dexie.js (IndexedDB offline)
-- next-pwa (service worker)
+- Service worker personnalisé (`public/sw.js`)
 
 ## Installation
 
@@ -33,10 +34,9 @@ cp .env.example .env.local
 
 1. Créez un projet sur [supabase.com](https://supabase.com).
 2. Configurez l’auth sur la vitrine **Landing** (email, Google) — voir `Landing/SUPABASE_SETUP.md`.
-3. Exécutez dans l’éditeur SQL :
-   - `supabase/migrations/001_initial_schema.sql`
-   - `supabase/migrations/002_modules_platform.sql`
+3. Appliquez les migrations de `supabase/migrations/` dans l’ordre (`001` → `029`).
 4. Activez **Realtime** sur la table `messages`.
+5. Si le CAPTCHA Supabase Auth est activé, renseignez `NEXT_PUBLIC_TURNSTILE_SITE_KEY` et autorisez `app.wazo-digital.com` dans le widget Turnstile.
 
 ### Lancement
 
@@ -68,7 +68,7 @@ Parcours : connexion sur `Landing/login` → handoff vers l’app → `/setup` (
 
 ## Hooks
 
-- `useAuth()` — OTP, session locale offline
+- `useAuth()` — session Supabase + cache local hors ligne
 - `useOnlineStatus()` — Connexion réseau
 - `useSync()` — File de sync Dexie → Supabase
 - `useModule()` — Modules activés par boutique
@@ -93,6 +93,17 @@ git push origin master
 Variables : voir `.env.example` (Supabase, `CRON_SECRET`, VAPID, `PAYMENT_CALLBACK_SECRET`, etc.).
 
 Déploiement manuel de secours : `vercel deploy --prod --yes` (dossier lié via `vercel link`).
+
+## Vérifications avant déploiement
+
+```bash
+npm run lint && npm test && npx tsc --noEmit && npm run build
+npm run production:ready   # santé prod + audits Supabase / Vercel
+```
+
+Crons Vercel (`vercel.json`) : réconciliation des paiements, alertes push et soumission IndexNow,
+quotidiens (plan Hobby). Le rapport hebdomadaire est déclenché chaque lundi par
+`.github/workflows/cron-weekly-report.yml` (secret de dépôt `CRON_SECRET` requis).
 
 ## PWA
 

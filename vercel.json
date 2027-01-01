@@ -5,6 +5,14 @@
     {
       "path": "/api/cron/reconcile-payments",
       "schedule": "15 5 * * *"
+    },
+    {
+      "path": "/api/cron/submit-indexing",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/push-alerts",
+      "schedule": "0 7 * * *"
     }
   ]
 }
