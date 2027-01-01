@@ -198,6 +198,13 @@ export function StorefrontClient({ store, contactPhone = "" }: StorefrontClientP
                       <p className="mt-2 text-lg font-extrabold tracking-tight text-[#FF6F00] sm:text-xl">
                         {formatCurrency(product.price)}
                       </p>
+                      {inStock ? (
+                        <p className="mt-1 text-[11px] font-semibold text-gray-500">
+                          {product.stock_quantity <= 6
+                            ? `Plus que ${product.stock_quantity} en stock`
+                            : `${product.stock_quantity} en stock`}
+                        </p>
+                      ) : null}
                     </div>
                   </Link>
 

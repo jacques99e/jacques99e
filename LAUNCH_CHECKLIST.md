@@ -34,7 +34,7 @@
 
 - [x] GitHub CI : lint, tests, TypeScript et build sur push/PR vers `master`
 - [x] GitHub Action `Monitor production` verte (toutes les 6 h)
-- [x] `npm run production:ready` — audit complet local (app + landing)
+- [x] `npm run production:ready` — audit santé prod + Supabase/Vercel (test de vente désactivé par défaut)
 - [x] `node scripts/monitor-production.mjs` en local si alerte
 - [x] `npm run production:ready` (app + landing) avant chaque release
 - [x] API ventes `/api/sales` (sync cloud fiable, déployée)
@@ -42,6 +42,7 @@
 - [x] Secrets GitHub : `E2E_OWNER_EMAIL`, `E2E_OWNER_PASSWORD` (compte test)
 - [x] Secrets GitHub : `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (E2E CI)
 - [ ] Pour `production:ready` et `test:sales-api`, définir `ALLOW_PRODUCTION_TEST_MUTATIONS=true` uniquement après vérification de la cible de test (ces scripts créent puis suppriment une vente)
+- [ ] Secret GitHub `CRON_SECRET` (rapport hebdo lundi — `.github/workflows/cron-weekly-report.yml`)
 - [ ] Optionnel : `MONITOR_WEBHOOK_URL` (Slack / Discord)
 - [x] Vercel : `CRON_SECRET`, VAPID, Resend configurés (`npm run audit:vercel`)
 
@@ -63,7 +64,7 @@ git push origin v1.0.0
 
 ---
 
-**Version déployée app :** voir `GET https://app.wazo-digital.com/api/health` → champ `version`
+**Version déployée app :** voir le déploiement Vercel ou `git rev-parse --short HEAD` (le health check public ne renvoie que `ok`)
 
 ---
 
@@ -85,7 +86,15 @@ git push origin v1.0.0
 
 - [x] Google Search Console : balise déployée (`npm run launch:gsc`)
 - [x] GSC : propriété vérifiée + sitemap soumis dans la console Google
-- [x] IndexNow + sitemap soumis (cron `/api/cron/submit-indexing` — 11 URLs)
+- [x] IndexNow + sitemap soumis (cron quotidien `/api/cron/submit-indexing` — 11 URLs)
 - [ ] 1 post réseaux : `npm run launch:social register` ou `pilote`
 - [ ] Premier client payant (upgrade Pro via MoMo)
 - [ ] `npm run audit:cloud` hebdomadaire sur boutiques pilotes
+
+## Pilotage hebdomadaire recommandé
+
+- Mesurer le funnel : `npm run launch:stats`
+- Préparer les relances pilotes : `npm run pilot:coach`
+- Envoyer les relances approuvées : `npm run pilot:outreach`
+- Auditer les boutiques cloud : `npm run audit:cloud`
+- Vérifier la production : `npm run production:ready`

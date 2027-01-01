@@ -33,6 +33,8 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+  response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+
   try {
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co",

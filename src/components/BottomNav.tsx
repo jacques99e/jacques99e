@@ -24,7 +24,6 @@ interface NavLink {
   icon: LucideIcon;
   label: string;
   badge: number;
-  highlight?: boolean;
 }
 
 function moduleNavLabel(moduleId: ModuleId, t: (key: string) => string): string {
@@ -47,7 +46,7 @@ function buildNavLinks(
   if (modules.includes("commerce")) {
     links.push(
       { href: "/products", icon: Package, label: t("nav.products"), badge: stockAlerts },
-      { href: "/sales", icon: ShoppingBag, label: t("nav.sales"), badge: 0, highlight: true }
+      { href: "/sales", icon: ShoppingBag, label: t("nav.sales"), badge: 0 }
     );
   } else {
     const primary = modules[0] ?? "commerce";
@@ -57,7 +56,6 @@ function buildNavLinks(
       icon: primaryIcon,
       label: moduleNavLabel(primary, t),
       badge: 0,
-      highlight: true,
     });
 
     const secondary = modules.find((id) => id !== primary);
@@ -95,11 +93,13 @@ export function BottomNav() {
   const { modules } = useModule(storeId);
   const links = buildNavLinks(modules, summary.stockAlerts, summary.clientAlerts, t);
 
+  if (pathname === "/messages" || pathname.startsWith("/messages/")) return null;
+
   return (
     <nav className="fixed inset-x-0 bottom-0 z-50 safe-bottom">
       <div className="mx-auto max-w-lg px-3 pb-3 pt-1">
         <div className="flex items-stretch justify-around rounded-2xl border border-gray-100/80 bg-white/95 px-1 py-1.5 shadow-nav backdrop-blur-xl">
-          {links.map(({ href, icon: Icon, label, badge, highlight }) => {
+          {links.map(({ href, icon: Icon, label, badge }) => {
             const active = pathname === href || pathname.startsWith(href + "/");
             return (
               <Link
@@ -108,12 +108,8 @@ export function BottomNav() {
                 className={cn(
                   "relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-2 transition-all duration-200",
                   active
-                    ? highlight
-                      ? "bg-wazo-orange text-white shadow-md"
-                      : "bg-wazo-green/10 text-wazo-green"
-                    : highlight
-                      ? "text-wazo-orange"
-                      : "text-gray-400 hover:text-wazo-green"
+                    ? "bg-wazo-green/10 text-wazo-green"
+                    : "text-gray-400 hover:text-wazo-green"
                 )}
               >
                 <span className="relative">
@@ -122,13 +118,12 @@ export function BottomNav() {
                 </span>
                 <span
                   className={cn(
-                    "max-w-[4rem] truncate text-[10px] font-semibold",
-                    active && highlight && "text-white"
+                    "max-w-[4rem] truncate text-[10px] font-semibold"
                   )}
                 >
                   {label}
                 </span>
-                {active && !highlight ? (
+                {active ? (
                   <span className="absolute -bottom-0.5 h-1 w-1 rounded-full bg-wazo-green" />
                 ) : null}
               </Link>

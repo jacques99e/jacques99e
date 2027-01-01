@@ -82,9 +82,6 @@ async function main() {
       .order("created_at", { ascending: false }),
   ]);
 
-  const { data: profileRows } = await admin.from("profiles").select("id, phone, full_name");
-  const ownerIds = new Set((recentStores.data || []).map((s) => s.owner_id));
-
   let testAccounts = 0;
   const { data: usersData } = await admin.auth.admin.listUsers({ perPage: 200 });
   for (const u of usersData?.users || []) {
@@ -115,12 +112,30 @@ async function main() {
     .from("sale_payments")
     .select("id", { count: "exact", head: true })
     .eq("status", "succeeded");
+  const { data: salesRows } = await admin.from("sales").select("store_id").limit(1000);
+  const storesWithSale = new Set((salesRows || []).map((row) => row.store_id)).size;
+  const { count: proSubscriptions } = await admin
+    .from("billing_subscriptions")
+    .select("id", { count: "exact", head: true })
+    .in("plan", ["pro", "business"]);
 
   console.log(`Ventes                 : ${sales}`);
   console.log(`Boutiques avec produit : ${storesWithProduct}`);
   console.log(`Liens envoyés          : ${linksSent ?? 0}`);
   console.log(`Liens ouverts          : ${linksOpened ?? 0}`);
   console.log(`Paiements reçus        : ${paidLinks ?? 0}`);
+  console.log(`Boutiques avec vente   : ${storesWithSale}`);
+  console.log(`Abonnements PRO/BIZ    : ${proSubscriptions ?? 0}`);
+  const activationRate =
+    storesWithProduct > 0 ? Math.round((storesWithSale / storesWithProduct) * 100) : 0;
+  const productRate =
+    stores > 0 ? Math.round((storesWithProduct / stores) * 100) : 0;
+  const conversionRate =
+    storesWithSale > 0 ? Math.round(((proSubscriptions ?? 0) / storesWithSale) * 100) : 0;
+  console.log(`\n=== Funnel commerce ===`);
+  console.log(`Boutique → produit     : ${productRate}%`);
+  console.log(`Produit → première vente: ${activationRate}%`);
+  console.log(`Vente → abonnement     : ${conversionRate}%`);
   console.log(`\nNouvelles boutiques (7j): ${realStores.length}`);
   for (const s of realStores) {
     console.log(`  · ${s.name} (${s.slug}) — ${s.created_at?.slice(0, 10)}`);

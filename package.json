@@ -10,6 +10,8 @@
     "test": "vitest run",
     "audit:cloud": "node scripts/audit-cloud-stores.mjs",
     "launch:stats": "node scripts/launch-stats.mjs",
+    "pilot:outreach": "node scripts/coach-pilots.mjs --send",
+    "pilot:coach": "node scripts/coach-pilots.mjs",
     "ensure:storage": "node scripts/ensure-storage-buckets.mjs",
     "audit:supabase": "node scripts/audit-supabase.mjs",
     "apply:sql": "node scripts/apply-supabase-sql.mjs",

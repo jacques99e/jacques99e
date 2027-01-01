@@ -94,6 +94,7 @@ export default function DashboardPage() {
   const [offlineInfo, setOfflineInfo] = useState("");
   const [todayTotal, setTodayTotal] = useState(0);
   const [todaySalesCount, setTodaySalesCount] = useState(0);
+  const [salesCount, setSalesCount] = useState(0);
   const [totalStock, setTotalStock] = useState(0);
   const [differentProductsCount, setDifferentProductsCount] = useState(0);
   const [outOfStockCount, setOutOfStockCount] = useState(0);
@@ -108,7 +109,6 @@ export default function DashboardPage() {
   const [payPending, setPayPending] = useState(0);
   const [payOpens, setPayOpens] = useState(0);
   const [linkShared, setLinkShared] = useState(false);
-  const [linkPaid, setLinkPaid] = useState(0);
   const greeting = storeName || t("dashboard.myStore");
   const [businessVertical, setBusinessVerticalState] = useState<BusinessVertical>(() =>
     getBusinessVertical()
@@ -186,8 +186,6 @@ export default function DashboardPage() {
           }
           if (!cancelled && !pendingPay.error && !paidPay.error) {
             setPayPending(pendingPay.count ?? 0);
-            const paid = paidPay.count ?? 0;
-            setLinkPaid(paid);
           }
         } catch {
           // Le tableau de bord reste utilisable sans le détail des paiements.
@@ -216,6 +214,7 @@ export default function DashboardPage() {
     const products = readLocalProducts();
     const storeId = localStore.get()?.id;
     const sales = readLocalSales(storeId || undefined) as LocalSale[];
+    setSalesCount(sales.length);
     setProductsCount((current) => Math.max(current, products.length));
     const clientsRaw = localStorage.getItem(
       storeId ? `wazo_clients_${storeId}` : "wazo_clients"
@@ -280,6 +279,7 @@ export default function DashboardPage() {
       void refreshSalesFromCloud(storeId).then(() => {
         if (cancelled) return;
         const fresh = readLocalSales(storeId) as LocalSale[];
+        setSalesCount(fresh.length);
         const todayFresh = fresh.filter((sale) => getSaleDate(sale).slice(0, 10) === today);
         setTodaySalesCount(todayFresh.length);
         setTodayTotal(todayFresh.reduce((sum, sale) => sum + getSaleTotal(sale), 0));
@@ -346,7 +346,7 @@ export default function DashboardPage() {
   };
 
   const doneCount = onboarding.done;
-  const isActivated = productsCount >= 1 && linkPaid >= 1;
+  const isActivated = productsCount >= 1 && salesCount >= 1;
   const proUpsellHref =
     isActivated && billing && billingNeedsAttention ? billingPayHref("pro") : null;
 
@@ -357,7 +357,7 @@ export default function DashboardPage() {
         {hasCommerce ? (
           <NextStepCard
             productsCount={productsCount}
-            salesCount={linkPaid}
+            salesCount={salesCount}
             storeSlug={cachedStore?.slug}
             proUpsellHref={proUpsellHref}
             payPending={payPending}
@@ -516,6 +516,7 @@ export default function DashboardPage() {
             </Link>
           </section>
         ) : null}
+        {!isActivated ? (
         <section className="rounded-2xl bg-white p-4 shadow-sm" key={onboardingTick}>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-gray-700">{t("onboarding.title")}</h2>
@@ -614,6 +615,7 @@ export default function DashboardPage() {
             </Button>
           </div>
         </section>
+        ) : null}
         {hasCommerce ? (
           <>
             <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">

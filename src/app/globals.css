@@ -16,6 +16,7 @@
 
 html {
   -webkit-tap-highlight-color: transparent;
+  scroll-padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
 }
 
 body {
@@ -36,6 +37,7 @@ html.dark body {
 /* Shell application */
 .app-shell {
   @apply min-h-screen;
+  scroll-padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
   background:
     radial-gradient(ellipse 120% 80% at 50% -20%, rgba(7, 94, 84, 0.08), transparent),
     linear-gradient(180deg, #f8f7f2 0%, #f5f5f0 40%, #eeede8 100%);

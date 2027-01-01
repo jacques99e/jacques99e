@@ -19,6 +19,7 @@ export default function MessagesPage() {
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [retryTick, setRetryTick] = useState(0);
   const roomId = store ? `store-${store.id}` : "general";
 
   useEffect(() => {
@@ -30,12 +31,24 @@ export default function MessagesPage() {
     const load = async () => {
       setLoading(true);
       setError("");
-      const { data, error: loadError } = await supabase
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      const query = supabase
         .from("messages")
         .select("*")
         .eq("room_id", roomId)
         .order("created_at", { ascending: true })
         .limit(50);
+      const result = await Promise.race([
+        query,
+        new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(
+            () => reject(new Error("Délai de chargement dépassé")),
+            8000
+          );
+        }),
+      ]);
+      if (timeoutId) clearTimeout(timeoutId);
+      const { data, error: loadError } = result;
       if (loadError) {
         setError("Impossible de charger les messages pour le moment.");
       } else if (data) {
@@ -43,8 +56,10 @@ export default function MessagesPage() {
       }
       setLoading(false);
     };
-
-    load();
+    void load().catch(() => {
+      setLoading(false);
+      setError("Chargement trop long. Vérifiez votre connexion puis réessayez.");
+    });
 
     const channel = supabase
       .channel(`messages:${roomId}`)
@@ -63,7 +78,7 @@ export default function MessagesPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [store, roomId]);
+  }, [store, roomId, retryTick]);
 
   const send = async () => {
     if (!body.trim() || !store) return;
@@ -98,10 +113,34 @@ export default function MessagesPage() {
   return (
     <>
       <AppHeader title={t("nav.messages")} />
-      <main className="app-page flex flex-col gap-3 pb-24">
+      <main className="app-page flex min-h-[calc(100dvh-4rem)] flex-col gap-3 pb-32">
         <div className="flex-1 space-y-2 min-h-[50vh]">
-          {loading ? <p className="text-xs text-gray-500">Chargement des messages...</p> : null}
-          {error ? <p className="text-xs text-red-600">{error}</p> : null}
+          {loading ? (
+            <div className="space-y-3" aria-label="Chargement des messages">
+              {[1, 2, 3].map((item) => (
+                <div
+                  key={item}
+                  className={`h-14 max-w-[70%] animate-pulse rounded-2xl bg-gray-200 ${
+                    item % 2 ? "" : "ml-auto"
+                  }`}
+                />
+              ))}
+            </div>
+          ) : null}
+          {error ? (
+            <div className="rounded-xl border border-red-100 bg-red-50 p-3 text-xs text-red-700">
+              <p>{error}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => setRetryTick((tick) => tick + 1)}
+              >
+                Réessayer
+              </Button>
+            </div>
+          ) : null}
           {!loading && messages.length === 0 ? (
             <p className="rounded-xl bg-white p-3 text-xs text-gray-500 dark:bg-gray-800">
               Aucun message pour le moment.
@@ -121,7 +160,9 @@ export default function MessagesPage() {
             </div>
           ))}
         </div>
-        <div className="fixed bottom-16 left-0 right-0 border-t bg-white p-3 dark:bg-gray-900">
+        <div
+          className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] dark:bg-gray-900"
+        >
           <div className="mx-auto flex max-w-lg gap-2">
             <Input value={body} onChange={(e) => setBody(e.target.value)} placeholder={t("messages.placeholder")} />
             <Button onClick={send} disabled={sending || !body.trim()}>

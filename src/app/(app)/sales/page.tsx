@@ -654,7 +654,9 @@ function SalesPageInner() {
         </div>
 
         {cart.length > 0 && (
-          <div className="fixed bottom-20 left-0 right-0 z-40 safe-bottom">
+          <div
+            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-40"
+          >
             <div className="mx-auto max-w-lg px-3">
               <div className="overflow-hidden rounded-t-3xl border border-wazo-green/15 bg-[#FAFAF7] shadow-wazo-lg">
                 <div className="border-b border-dashed border-gray-300 bg-white px-4 py-3">

@@ -22,7 +22,7 @@ export default function ProfilePage() {
   const { t, lang, setLang, languages } = useI18n();
   const { user, signOut } = useAuth();
   const { activeStore } = useActiveStore();
-  const { canUseAnalytics, canUseTeam } = useBilling();
+  const { canUseAnalytics, canUseTeam, plan } = useBilling();
   const { role, canManageModules, canViewAnalytics, canManageSettings, canManageTeam } =
     useRole(user?.id, activeStore?.membership_role);
   const { dark, toggle } = useTheme();
@@ -55,7 +55,17 @@ export default function ProfilePage() {
       <main className="app-page pb-6">
         <section className="app-card p-4 dark:bg-gray-800">
           <p className="text-xs text-gray-500">{t("profile.connected")}</p>
-          <p className="text-sm font-semibold dark:text-white">{user?.phone ?? "Utilisateur"}</p>
+          <p className="text-sm font-semibold dark:text-white">
+            {user?.email || user?.phone || "Utilisateur"}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <span className="rounded-full bg-wazo-green/10 px-2 py-1 text-[10px] font-bold uppercase text-wazo-green">
+              {role ?? "owner"}
+            </span>
+            <span className="rounded-full bg-[#FF6F00]/10 px-2 py-1 text-[10px] font-bold uppercase text-[#D95F00]">
+              {plan === "starter" ? "GRATUIT" : plan.toUpperCase()}
+            </span>
+          </div>
         </section>
 
         <section className="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800 space-y-3">
