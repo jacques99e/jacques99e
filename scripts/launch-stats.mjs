@@ -57,7 +57,7 @@ const admin = createClient(SUPA, SERVICE, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-async function fetchAllRows(table, columns) {
+async function fetchAllRows(table, columns, orderBy) {
   const pageSize = 1000;
   const rows = [];
 
@@ -65,6 +65,7 @@ async function fetchAllRows(table, columns) {
     const { data, error } = await admin
       .from(table)
       .select(columns)
+      .order(orderBy, { ascending: true })
       .range(from, from + pageSize - 1);
     if (error) throw error;
     if (!data) throw new Error(`Lecture ${table} sans résultat.`);
@@ -76,10 +77,10 @@ async function fetchAllRows(table, columns) {
 
 async function main() {
   const [stores, products, sales, subscriptions] = await Promise.all([
-    fetchAllRows("stores", "id, slug, country_code, created_at"),
-    fetchAllRows("products", "store_id, created_at"),
-    fetchAllRows("sales", "store_id, created_at, payment_status"),
-    fetchAllRows("billing_subscriptions", "store_id, plan, status"),
+    fetchAllRows("stores", "id, slug, country_code, created_at", "id"),
+    fetchAllRows("products", "store_id, created_at", "id"),
+    fetchAllRows("sales", "store_id, created_at, payment_status", "id"),
+    fetchAllRows("billing_subscriptions", "store_id, plan, status", "store_id"),
   ]);
   const { aggregateLaunchMetrics } = await import("./launch-metrics.mjs");
   const metrics = aggregateLaunchMetrics({ stores, products, sales, subscriptions });
