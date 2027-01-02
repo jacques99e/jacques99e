@@ -76,9 +76,9 @@ Projet : `gfqmmdihubcpvouidpkc`
 - **CAPTCHA Auth** : si activé, définir `NEXT_PUBLIC_TURNSTILE_SITE_KEY` sur Landing et App; autoriser `wazo-digital.com` et `app.wazo-digital.com` dans le widget Turnstile. La CSP de l’app autorise `challenges.cloudflare.com` pour les scripts et iframes.
 
 ### Migrations SQL
-L'historique local et celui de production ont été rapprochés : les 32 migrations précédentes sont enregistrées comme appliquées. Les anciennes migrations `001` … `023` restent sous leurs identifiants historiques; les migrations récentes utilisent leurs versions horodatées. Les migrations locales `20270101151000_store_country_code.sql` et `20270101151100_sale_stock_deduction_once.sql` ne sont pas encore appliquées à la production. Après revue, comparer `supabase migration list --remote` et appliquer uniquement les migrations nouvelles approuvées. Ne pas réexécuter manuellement les anciennes migrations sur la base de production.
+L'historique des migrations locales et de production a été rapproché. Les anciennes migrations `001` … `023` restent sous leurs identifiants historiques; les migrations récentes utilisent leurs versions horodatées. Avant toute nouvelle migration, comparer l'historique avec `supabase migration list --remote` et appliquer uniquement les migrations approuvées. Ne pas réexécuter manuellement les anciennes migrations sur la base de production.
 
-La première migration ajoute le pays Togo/Bénin utilisé pour l'agrégation du pilote. La seconde fournit une déduction de stock idempotente via RPC accessible au seul `service_role`; son backfill marque les ventes historiques synchronisées pour éviter une seconde déduction lors d'une reprise.
+La première migration ajoute le pays Togo/Bénin utilisé pour l'agrégation du pilote. La seconde fournit une déduction de stock idempotente via RPC accessible au seul `service_role`; son backfill marque les ventes historiques synchronisées pour éviter une seconde déduction lors d'une reprise. La migration `20270102112500_grant_user_store_ids_rls.sql` accorde l'exécution de l'aide RLS `user_store_ids()` à `authenticated` et `service_role` (jamais à `anon`), car les politiques RLS l'appellent.
 
 Tables critiques : `profiles`, `stores`, `billing_subscriptions`, `billing_payments`.
 

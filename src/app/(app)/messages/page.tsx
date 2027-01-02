@@ -53,7 +53,12 @@ export default function MessagesPage() {
         if (timedOut) {
           setError("Chargement trop long. Vérifiez votre connexion puis réessayez.");
         } else if (loadError) {
-          setError("Impossible de charger les messages pour le moment.");
+          console.error("Failed to load store messages.", loadError);
+          setError(
+            loadError.code === "42501"
+              ? "Accès refusé à la messagerie. Rechargez la page puis réessayez."
+              : "Impossible de charger les messages pour le moment."
+          );
         } else if (data) {
           setMessages(data);
         }
