@@ -9,6 +9,7 @@ import { useI18n } from "@/contexts/I18nContext";
 import { useModuleLabelFn } from "@/hooks/useModuleLabel";
 import { AppHeader } from "@/components/AppHeader";
 import { DashboardHero } from "@/components/DashboardHero";
+import { HolidayGreetingCard } from "@/components/HolidayGreetingCard";
 import { EngagementHub } from "@/components/EngagementHub";
 import { ModuleQuickActions } from "@/components/ModuleQuickActions";
 import { TodayPulse } from "@/components/TodayPulse";
@@ -47,6 +48,7 @@ import { localStore } from "@/lib/db";
 import { readLocalProducts } from "@/lib/local-products";
 import { getProducts } from "@/lib/products";
 import { readLocalSales } from "@/lib/local-sales";
+import type { HolidayCountryCode } from "@/lib/holiday-greetings";
 
 interface LocalProduct {
   id: string;
@@ -91,6 +93,9 @@ export default function DashboardPage() {
   const visibleVerticals = ONBOARDING_VERTICAL_ORDER.filter((v) => activeModules.includes(v));
   const { summary: alerts } = useAlerts();
   const [storeName, setStoreName] = useState("");
+  const [storeCountryCode, setStoreCountryCode] = useState<HolidayCountryCode | null>(
+    () => cachedStore?.country_code ?? null,
+  );
   const [offlineInfo, setOfflineInfo] = useState("");
   const [todayTotal, setTodayTotal] = useState(0);
   const [todaySalesCount, setTodaySalesCount] = useState(0);
@@ -153,6 +158,7 @@ export default function DashboardPage() {
           const localName = localStorage.getItem("store_name");
           if (cached || localName?.trim() || !navigator.onLine) {
             setStoreName(cached?.name || localName || t("dashboard.defaultStore"));
+            setStoreCountryCode(cached?.country_code ?? null);
             if (!navigator.onLine) setOfflineInfo(t("dashboard.offlineLocal"));
             return;
           }
@@ -160,6 +166,7 @@ export default function DashboardPage() {
           return;
         }
         setStoreName(data.name || t("dashboard.defaultStore"));
+        setStoreCountryCode(data.country_code ?? null);
         try {
           const [pendingPay, paidPay] = await Promise.all([
             supabase
@@ -383,6 +390,8 @@ export default function DashboardPage() {
             todaySalesCount={todaySalesCount}
           />
         )}
+
+        <HolidayGreetingCard countryCode={storeCountryCode} />
 
         {offlineInfo ? (
           <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-700">{offlineInfo}</p>
