@@ -81,6 +81,12 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
       headers.set("Authorization", `Bearer ${data.session.access_token}`);
       response = await run();
     }
+    if (response.status === 401 && typeof window !== "undefined") {
+      const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+      if (signOutError) {
+        console.error("Unable to clear an expired Supabase session.", signOutError);
+      }
+    }
   }
 
   return response;

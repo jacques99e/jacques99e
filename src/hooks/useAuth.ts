@@ -36,8 +36,9 @@ export function useAuth() {
             id: session.user.id,
             phone: session.user.phone,
           });
-        } else if (!cached) {
+        } else {
           setUser(null);
+          localAuth.clear();
         }
       } catch {
         if (!cached) setUser(null);

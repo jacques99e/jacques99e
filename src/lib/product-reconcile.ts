@@ -16,7 +16,13 @@ export async function reconcileProductsWithCloud(storeId: string): Promise<Recon
 
   const dexieRows = db ? await db.products.where("store_id").equals(storeId).toArray() : [];
   const snapshots = collectLocalProductSnapshots(storeId, dexieRows);
-  const cloud = (await fetchCloudProducts(storeId)) ?? [];
+  const cloud = await fetchCloudProducts(storeId);
+  if (cloud === null) {
+    return {
+      pushed: 0,
+      errors: ["Impossible de vérifier le catalogue en ligne. Réessayez après connexion."],
+    };
+  }
 
   const cloudIds = new Set(cloud.map((p) => p.id));
   const cloudNames = new Set(cloud.map((p) => p.name.trim().toLowerCase()));
