@@ -14,52 +14,63 @@ export default function MessagesPage() {
   const { t } = useI18n();
   const { user } = useAuth();
   const store = localStore.get();
+  const storeId = store?.id ?? null;
   const [messages, setMessages] = useState<Message[]>([]);
   const [body, setBody] = useState("");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [retryTick, setRetryTick] = useState(0);
-  const roomId = store ? `store-${store.id}` : "general";
+  const roomId = storeId ? `store-${storeId}` : "general";
 
   useEffect(() => {
-    if (!store) {
+    if (!storeId) {
       setError("Boutique indisponible. Recharge la page.");
       return;
     }
 
+    let cancelled = false;
+    let timedOut = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+
     const load = async () => {
       setLoading(true);
       setError("");
-      let timeoutId: ReturnType<typeof setTimeout> | undefined;
-      const query = supabase
-        .from("messages")
-        .select("*")
-        .eq("room_id", roomId)
-        .order("created_at", { ascending: true })
-        .limit(50);
-      const result = await Promise.race([
-        query,
-        new Promise<never>((_, reject) => {
-          timeoutId = setTimeout(
-            () => reject(new Error("Délai de chargement dépassé")),
-            8000
+      try {
+        timeoutId = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, 8000);
+        const { data, error: loadError } = await supabase
+          .from("messages")
+          .select("*")
+          .eq("room_id", roomId)
+          .order("created_at", { ascending: true })
+          .limit(50)
+          .abortSignal(controller.signal);
+        if (cancelled) return;
+        if (timedOut) {
+          setError("Chargement trop long. Vérifiez votre connexion puis réessayez.");
+        } else if (loadError) {
+          setError("Impossible de charger les messages pour le moment.");
+        } else if (data) {
+          setMessages(data);
+        }
+      } catch {
+        if (!cancelled) {
+          setError(
+            timedOut
+              ? "Chargement trop long. Vérifiez votre connexion puis réessayez."
+              : "Impossible de charger les messages pour le moment."
           );
-        }),
-      ]);
-      if (timeoutId) clearTimeout(timeoutId);
-      const { data, error: loadError } = result;
-      if (loadError) {
-        setError("Impossible de charger les messages pour le moment.");
-      } else if (data) {
-        setMessages(data);
+        }
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+        if (!cancelled) setLoading(false);
       }
-      setLoading(false);
     };
-    void load().catch(() => {
-      setLoading(false);
-      setError("Chargement trop long. Vérifiez votre connexion puis réessayez.");
-    });
+    void load();
 
     const channel = supabase
       .channel(`messages:${roomId}`)
@@ -76,9 +87,12 @@ export default function MessagesPage() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      cancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      controller.abort();
+      void supabase.removeChannel(channel);
     };
-  }, [store, roomId, retryTick]);
+  }, [storeId, roomId, retryTick]);
 
   const send = async () => {
     if (!body.trim() || !store) return;
